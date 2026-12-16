@@ -5,9 +5,12 @@
 # projects, robot account and policies created by 04-configure-harbor.sh are kept.
 #
 # The dockerhub-cache proxy-cache project is kept as it is: a cache is not demo
-# data, and for multi-platform images Harbor stores the tagged image list only
-# after ~7 minutes (20 checks x 20 s), so keeping it makes re-runs look complete.
-# Use  RESET_CACHE=1 bash 07-reset-demo.sh  to empty the cache as well.
+# data. For a multi-platform image (e.g. alpine:3.20) Harbor stores the tagged
+# image list in the background (it waits up to 20 x 20 s for the parts) and also
+# remembers that list in Redis for 7 days; while it is remembered, Harbor serves
+# pulls from it and does not store the tag again. So emptying the cache also
+# needs those Redis entries cleared - RESET_CACHE=1 does both:
+#   RESET_CACHE=1 bash 07-reset-demo.sh
 source "$(dirname "$0")/lib/common.sh"
 require_root
 load_secrets
@@ -29,6 +32,18 @@ for p in ${PROJECTS}; do
     echo "  delete ${repo}: HTTP $(hapi_code DELETE "/projects/${p}/repositories/${r}")"
   done
 done
+
+if [[ "${RESET_CACHE:-0}" == "1" ]]; then
+  log "Clearing Harbor's remembered manifest lists for dockerhub-cache (Redis db 0)"
+  for pattern in 'cache:manifestlist:dockerhub-cache/*' 'cache:trimmedmanifestlist:*'; do
+    docker exec cloudlab-redis valkey-cli -n 0 --scan --pattern "${pattern}" \
+      | while read -r key; do
+          if [[ -n "${key}" ]]; then
+            echo "  deleted $(docker exec cloudlab-redis valkey-cli -n 0 DEL "${key}") key: ${key:0:90}"
+          fi
+        done
+  done
+fi
 
 log "Re-enabling tag immutability"
 for id in $(echo "${RULES}" | jq -r '.[].id'); do

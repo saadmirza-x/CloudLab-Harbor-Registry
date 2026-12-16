@@ -151,10 +151,12 @@ Full logs: [`docs/evidence/05-demo-run.log`](docs/evidence/05-demo-run.log).
 * **Harbor rejects user comments longer than 30 characters** (HTTP 400).
 * **SBOM missing for images built with BuildKit attestations** — build with
   `--provenance=false` so the pushed artifact is a plain image.
-* **Proxy-cache image shows as `<untagged>` right after the first pull** — for multi-platform
-  images Harbor stores the tagged image list in the background after up to ~7 minutes
-  (20 checks × 20 s, see `src/controller/proxy/manifestcache.go`). `07-reset-demo.sh`
-  therefore keeps the cache (`RESET_CACHE=1` empties it too).
+* **Proxy-cache image showed as `<untagged>` after a reset** — for a multi-platform image
+  (e.g. `alpine:3.20`) Harbor stores the tagged image list in the background, waiting up to
+  20 × 20 s for its parts, and remembers that list in Redis for 7 days; while it is
+  remembered, pulls are served from it and the tag is not stored again (Harbor source:
+  `src/controller/proxy/controller.go`, `manifestcache.go`). `07-reset-demo.sh` therefore
+  keeps the cache; `RESET_CACHE=1` empties it **and** clears those Redis entries.
 * **Run `07-reset-demo.sh` before re-running the demo** — for example, Harbor already blocks
   the stored legacy image, so even the push's existence check for it gets HTTP 412.
 
