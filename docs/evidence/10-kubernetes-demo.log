@@ -1,0 +1,58 @@
+
+[1;36m==> [1/6] What is running on Kubernetes[0m
+      NAME                              READY   UP-TO-DATE   AVAILABLE   AGE
+      deployment.apps/cloudlab-webapp   3/3     3            3           9s
+      
+      NAME                      TYPE           CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE
+      service/cloudlab-webapp   LoadBalancer   10.96.136.242   172.18.0.5    9091:30762/TCP   95m
+      
+      NAME                                         MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+      poddisruptionbudget.policy/cloudlab-webapp   2               N/A               1                     95m
+      image of each pod (pulled from Harbor, pinned by digest):
+        cloudlab-webapp-6d995d5bbb-9p9jc  host.docker.internal:9443/cloudlab-apps/cloudlab-webapp@sha256:215e469c1100b6239c79cf0782ad67adad3c56e4edebbeae14e8c9da79d38afc
+        cloudlab-webapp-6d995d5bbb-lntfn  host.docker.internal:9443/cloudlab-apps/cloudlab-webapp@sha256:215e469c1100b6239c79cf0782ad67adad3c56e4edebbeae14e8c9da79d38afc
+        cloudlab-webapp-6d995d5bbb-m2nxc  host.docker.internal:9443/cloudlab-apps/cloudlab-webapp@sha256:215e469c1100b6239c79cf0782ad67adad3c56e4edebbeae14e8c9da79d38afc
+
+[1;36m==> [2/6] Load balancing - 12 requests to http://localhost:9091, answered by different pods[0m
+      requests: 3 cloudlab-webapp-6d995d5bbb-9p9jc
+      requests: 3 cloudlab-webapp-6d995d5bbb-lntfn
+      requests: 6 cloudlab-webapp-6d995d5bbb-m2nxc
+
+[1;36m==> [3/6] Self-healing - delete one pod and watch Kubernetes replace it[0m
+      POD                                READY   STARTED
+      cloudlab-webapp-6d995d5bbb-9p9jc   true    2026-12-16T09:47:16Z
+      cloudlab-webapp-6d995d5bbb-lntfn   true    2026-12-16T09:47:16Z
+      cloudlab-webapp-6d995d5bbb-m2nxc   true    2026-12-16T09:47:16Z
+      pod "cloudlab-webapp-6d995d5bbb-9p9jc" deleted from cloudlab namespace
+      a few seconds later:
+      POD                                READY   STARTED
+      cloudlab-webapp-6d995d5bbb-7jvgp   true    2026-12-16T09:47:26Z
+      cloudlab-webapp-6d995d5bbb-lntfn   true    2026-12-16T09:47:16Z
+      cloudlab-webapp-6d995d5bbb-m2nxc   true    2026-12-16T09:47:16Z
+[1;32m  [OK][0m back to 3 ready pods (the newest one replaced cloudlab-webapp-6d995d5bbb-9p9jc); the app kept answering (version 1.1.0)
+
+[1;36m==> [4/6] Scaling - 3 -> 5 replicas, then back to 3[0m
+      deployment.apps/cloudlab-webapp scaled
+      ready replicas: 5
+      deployment.apps/cloudlab-webapp scaled
+      ready replicas: 3
+
+[1;36m==> [5/6] Rolling update to v1.0.0, then roll back to v1.1.0 (no downtime)[0m
+      before : version 1.1.0
+      deployment.apps/cloudlab-webapp image updated
+      deployment "cloudlab-webapp" successfully rolled out
+      after update   : version 1.0.0
+      deployment.apps/cloudlab-webapp rolled back
+      deployment "cloudlab-webapp" successfully rolled out
+      after rollback : version 1.1.0
+      REVISION  CHANGE-CAUSE
+      2         demo: update to v1.0.0
+      3         rollback to v1.1.0
+
+[1;36m==> [6/6] Harbor's policy inside Kubernetes - try to run legacy-nginx:1.16.1 (CRITICAL)[0m
+      pod/legacy-nginx-test created
+      pod status: ErrImagePull
+      Harbor said: 412 Precondition Failed
+[1;32m  [OK][0m Kubernetes could not start the dangerous image - Harbor refused to hand it out
+
+[1;36m==> Kubernetes demo complete - the app is at http://localhost:9091 (version 1.1.0)[0m

@@ -1,5 +1,7 @@
 # CloudLab Harbor — a secure private container registry
 
+[![CI](https://github.com/saadmirza-x/CloudLab-Harbor-Registry/actions/workflows/ci.yml/badge.svg)](https://github.com/saadmirza-x/CloudLab-Harbor-Registry/actions/workflows/ci.yml)
+
 **Course:** CE408L Cloud Computing Lab — semester project
 **Software:** [Harbor](https://github.com/goharbor/harbor) v2.15.5 (CNCF graduated project, Apache 2.0)
 **Repository:** https://github.com/saadmirza-x/CloudLab-Harbor-Registry
@@ -19,6 +21,11 @@ software-delivery workflow**: build an app image → push it → scan it for
 vulnerabilities automatically → enforce access rules and security policies →
 pull it back and run it.
 
+On top of the registry, the app runs on **Kubernetes** (Docker Desktop's cluster),
+which pulls it from Harbor, and a **CI/CD pipeline** tests, builds, pushes, scans
+and deploys every new version — stopping any build with Critical or High
+vulnerabilities. The same pipeline also runs on **GitHub Actions** on every push.
+
 Everything is automated with shell scripts that call Harbor's REST API, so the
 whole setup can be rebuilt from scratch with a handful of commands.
 
@@ -32,7 +39,7 @@ whole setup can be rebuilt from scratch with a handful of commands.
 |---|---------|-----------------|
 | 1 | **HTTPS everywhere** | Private certificate authority signs Harbor's TLS certificate; HTTP redirects to HTTPS |
 | 2 | **Role-based access control** (least privilege) | `cloud-developer` (Developer) can push; `cloud-viewer` (Guest) can only pull — a push attempt is denied |
-| 3 | **Robot account for CI/CD** | `robot$cloudlab-apps+ci-pipeline` pushes v1.1.0; scoped to one project, expires in 30 days |
+| 3 | **Robot accounts** | `robot$cloudlab-apps+ci-pipeline` pushes images; `robot$cloudlab-apps+k8s-puller` can only pull (used by Kubernetes); both scoped to one project, expire in 30 days |
 | 4 | **Automatic vulnerability scanning** (Trivy) | Every push is scanned; v1.0.0 → 8 issues, hardened v1.1.0 → 0 |
 | 5 | **SBOM generation** | A software bill of materials is generated automatically for every pushed image |
 | 6 | **Deployment security gate** | Pulling `nginx:1.16.1-alpine` (2 Critical CVEs) is blocked with HTTP 412 |
@@ -42,8 +49,15 @@ whole setup can be rebuilt from scratch with a handful of commands.
 | 10 | **Replication** | Rule copies `traefik/whoami:v1.12.0` from Docker Hub into `cloudlab-mirror` |
 | 11 | **Audit logging** | Every push, pull and delete is recorded with user and time |
 | 12 | **Infrastructure/configuration as code** | All configuration is done through the REST API by `scripts/04-configure-harbor.sh` (safe to re-run) |
+| 13 | **Kubernetes deployment from Harbor** | 3 replicas pulled over verified HTTPS with a pull-only robot; LoadBalancer Service on http://localhost:9091 |
+| 14 | **Self-healing, scaling, rollback** | A deleted pod is replaced; 3 → 5 → 3 replicas; rolling update to v1.0.0 and rollback, without downtime |
+| 15 | **Harbor's policy inside Kubernetes** | A pod with `legacy-nginx:1.16.1` (Critical) cannot start: `ErrImagePull`, HTTP 412 |
+| 16 | **CI/CD pipeline with a security gate** | test → build → push → scan gate → deploy by digest → verify; the unhardened build is stopped, the hardened one goes live |
+| 17 | **GitHub Actions** | Unit tests, ShellCheck, build, Trivy gate and a deploy to a temporary kind cluster on every push |
 
 ![Workflow](docs/diagrams/workflow.png)
+
+![CI/CD and Kubernetes](docs/diagrams/cicd-kubernetes.png)
 
 ---
 
@@ -61,14 +75,19 @@ CloudLab_Harbor_Project/
 │   ├── 04-configure-harbor.sh    users, projects, roles, robot, policies, replication (REST API)
 │   ├── 05-demo.sh                11-step end-to-end demonstration
 │   ├── 06-health-check.sh        component health, TLS, API checks
-│   ├── 07-reset-demo.sh          remove demo images so the demo can be re-run (cache kept)
-│   └── 08-manage.sh              status | stop | start | logs | uninstall
-├── sample-app/                   tiny Python web app + Dockerfile (pushed through Harbor)
+│   ├── 07-reset-demo.sh          remove demo images + the app's Kubernetes deployment (cache kept)
+│   ├── 08-manage.sh              status | stop | start | logs | uninstall
+│   ├── 09-kubernetes-setup.sh    cluster trusts Harbor's CA, pull-only robot, deploy k8s/
+│   ├── 10-kubernetes-demo.sh     load balancing, self-healing, scaling, rollback, 412 in Kubernetes
+│   └── 11-cicd-pipeline.sh       test, build, push, security gate, deploy, verify
+├── k8s/                          namespace, deployment, service, PodDisruptionBudget, CI RBAC
+├── .github/workflows/ci.yml      the pipeline on GitHub Actions
+├── sample-app/                   tiny Python web app, its unit tests and Dockerfile
 ├── tools/capture_screenshots.py  Playwright script that captures the report screenshots
 └── docs/
-    ├── diagrams/                 architecture + workflow diagrams (HTML source + PNG)
-    ├── screenshots/              Harbor UI and terminal screenshots
-    ├── evidence/                 full logs of the final demo and health-check runs
+    ├── diagrams/                 architecture, workflow and CI/CD diagrams (HTML source + PNG)
+    ├── screenshots/              Harbor UI, Kubernetes, GitHub Actions and terminal screenshots
+    ├── evidence/                 full logs of the final demo, Kubernetes and pipeline runs
     ├── Harbor_Project_Report.docx / .pdf        detailed project report
     ├── Harbor_Project_Explained_Simply.docx / .pdf  plain-language explanation
     └── VIDEO_SCRIPT.md           5–8 minute recording plan
@@ -82,7 +101,9 @@ CloudLab_Harbor_Project/
   (Docker Engine 29.x, Compose plugin). A normal Linux VM or cloud server works the same way.
 * `curl`, `jq`, `openssl`, `tar` (checked by `00-check-prereqs.sh`)
 * Harbor's minimum hardware: 2 CPU, 4 GB RAM, 40 GB disk
-* Free host ports **9443**, **9080**, **1524**, **9090**
+* Free host ports **9443**, **9080**, **1524**, **9090**, **9091**
+* For scripts 09–11: Kubernetes enabled in Docker Desktop (*Settings → Kubernetes*) and `kubectl`.
+  The scripts use only the `docker-desktop` context, through their own kubeconfig file.
 
 ## Quick start
 
@@ -105,6 +126,15 @@ continue to localhost) and log in as `admin`. The generated passwords are writte
 `CREDENTIALS.local.txt` in the project folder (git-ignored, never committed). The demo app
 runs at **http://localhost:9090**.
 
+Kubernetes and CI/CD (after the steps above):
+
+```bash
+bash scripts/09-kubernetes-setup.sh                 # app on Kubernetes: http://localhost:9091
+bash scripts/10-kubernetes-demo.sh                  # load balancing, self-healing, scaling, rollback, 412
+bash scripts/11-cicd-pipeline.sh 1.2.0 --unsafe     # unhardened build: stopped by the security gate
+bash scripts/11-cicd-pipeline.sh 1.2.0              # hardened build: deployed to all 3 pods
+```
+
 Day-to-day: `bash scripts/08-manage.sh status|stop|start|logs|uninstall`.
 
 ---
@@ -122,6 +152,7 @@ next to any other Harbor or Docker setup **without touching it**, it uses:
 | Ports | 9443 (HTTPS), 9080 (HTTP), 1524 (log) | 443, 80, 1514 |
 | Data / logs / certs | `/opt/cloudlab-harbor/{data,logs,certs}` | `/data`, `/var/log/harbor` |
 | Docker client logins | `/opt/cloudlab-harbor/docker-client` | `~/.docker` |
+| Kubernetes | context `docker-desktop` only, own kubeconfig in `/opt/cloudlab-harbor/kube`, namespace `cloudlab` | — |
 
 `03-install-harbor.sh` calls Harbor's official `prepare` container directly instead of
 the stock `prepare` script, because that script moves `/data/secretkey` if it exists — a
@@ -138,6 +169,15 @@ shared path that could belong to another installation.
 | `cloudlab-apps/legacy-nginx:1.16.1` | 31 (2 Critical, 14 High, 13 Medium, 2 Low) | Critical | **pull blocked (HTTP 412)** |
 
 Full logs: [`docs/evidence/05-demo-run.log`](docs/evidence/05-demo-run.log).
+
+| Kubernetes / CI/CD run | Result |
+|------------------------|--------|
+| `10-kubernetes-demo.sh` | 12 requests answered by all 3 pods; deleted pod replaced; 3 → 5 → 3 replicas; v1.1.0 → v1.0.0 → v1.1.0; `legacy-nginx` pod: `ErrImagePull`, HTTP 412 |
+| `11-cicd-pipeline.sh 1.2.0 --unsafe` | **Stopped** at the security gate: 8 vulnerabilities (5 High); Kubernetes kept running 1.1.0 (7 s) |
+| `11-cicd-pipeline.sh 1.2.0` | **Deployed**: 0 vulnerabilities; 3 pods replaced one at a time; live app reports 1.2.0 (27 s) |
+| GitHub Actions | Both jobs pass: tests + ShellCheck, then build, Trivy gate, deploy to a kind cluster, verify |
+
+Logs: [`docs/evidence/`](docs/evidence/) (`09-…`, `10-…`, `11-…`).
 
 ## Troubleshooting notes (found while building this project)
 
@@ -159,6 +199,13 @@ Full logs: [`docs/evidence/05-demo-run.log`](docs/evidence/05-demo-run.log).
   keeps the cache; `RESET_CACHE=1` empties it **and** clears those Redis entries.
 * **Run `07-reset-demo.sh` before re-running the demo** — for example, Harbor already blocks
   the stored legacy image, so even the push's existence check for it gets HTTP 412.
+  The reset also removes the app from Kubernetes; run `09-kubernetes-setup.sh` to deploy it again.
+* **Kubernetes cannot pull from `localhost:9443`** — inside the cluster `localhost` is the
+  node itself. The cluster uses `host.docker.internal:9443`; `02-generate-certs.sh` puts that
+  name in Harbor's certificate, and `09-kubernetes-setup.sh` installs the CA in containerd
+  (`/etc/containerd/certs.d/host.docker.internal:9443/`), so TLS stays fully verified.
+* **Pipeline cannot read scan details (HTTP 403)** — the CI robot needs the
+  `artifact-addition: read` permission; `04-configure-harbor.sh` sets it (re-run it on older setups).
 
 ## Credits
 

@@ -22,8 +22,21 @@ step() { STEP=$((STEP + 1)); log "[${STEP}/6] $*"; }
 pods() { kc -n "${NS}" get pods -l app.kubernetes.io/name=cloudlab-webapp \
            -o custom-columns='POD:.metadata.name,READY:.status.containerStatuses[0].ready,STARTED:.status.startTime' | sed 's/^/      /'; }
 version() { curl -s --max-time 3 "${APP_URL}/api/info" | jq -r '.version' 2>/dev/null || echo "?"; }
+hostname_of_reply() { curl -s --max-time 3 "${APP_URL}/api/info" | jq -r '.hostname' 2>/dev/null || echo "(no answer)"; }
+# wait until only the wanted number of pods exist (old ones fully stopped),
+# so the load balancer no longer sends anything to a pod that is shutting down
+settle() {
+  local want; want="$(kc -n "${NS}" get "${DEPLOY}" -o jsonpath='{.spec.replicas}')"
+  kc -n "${NS}" rollout status "${DEPLOY}" --timeout=180s >/dev/null
+  for _ in $(seq 1 60); do
+    [[ "$(kc -n "${NS}" get pods -l app.kubernetes.io/name=cloudlab-webapp --no-headers 2>/dev/null | wc -l)" == "${want}" ]] && break
+    sleep 1
+  done
+  sleep 2
+}
 
 kc -n "${NS}" get "${DEPLOY}" >/dev/null 2>&1 || die "app not deployed - run 09-kubernetes-setup.sh first"
+settle
 
 # ------------------------------------------------------------------- 1
 step "What is running on Kubernetes"
@@ -35,15 +48,14 @@ kc -n "${NS}" get pods -l app.kubernetes.io/name=cloudlab-webapp \
 
 # ------------------------------------------------------------------- 2
 step "Load balancing - 12 requests to ${APP_URL}, answered by different pods"
-for _ in $(seq 1 12); do curl -s --max-time 3 "${APP_URL}/api/info" | jq -r '.hostname'; done \
-  | sort | uniq -c | sed 's/^ */      requests: /'
+for _ in $(seq 1 12); do hostname_of_reply; done | sort | uniq -c | sed 's/^ */      requests: /'
 
 # ------------------------------------------------------------------- 3
 step "Self-healing - delete one pod and watch Kubernetes replace it"
 pods
 VICTIM="$(kc -n "${NS}" get pods -l app.kubernetes.io/name=cloudlab-webapp -o jsonpath='{.items[0].metadata.name}')"
 kc -n "${NS}" delete pod "${VICTIM}" --wait=true | sed 's/^/      /'
-kc -n "${NS}" rollout status "${DEPLOY}" --timeout=120s >/dev/null
+settle
 echo "      a few seconds later:"
 pods
 ok "back to 3 ready pods (the newest one replaced ${VICTIM}); the app kept answering (version $(version))"
@@ -54,8 +66,7 @@ kc -n "${NS}" scale "${DEPLOY}" --replicas=5 | sed 's/^/      /'
 kc -n "${NS}" rollout status "${DEPLOY}" --timeout=120s >/dev/null
 echo "      ready replicas: $(kc -n "${NS}" get "${DEPLOY}" -o jsonpath='{.status.readyReplicas}')"
 kc -n "${NS}" scale "${DEPLOY}" --replicas=3 | sed 's/^/      /'
-kc -n "${NS}" rollout status "${DEPLOY}" --timeout=120s >/dev/null
-sleep 3
+settle
 echo "      ready replicas: $(kc -n "${NS}" get "${DEPLOY}" -o jsonpath='{.status.readyReplicas}')"
 
 # ------------------------------------------------------------------- 5
@@ -64,14 +75,16 @@ echo "      before : version $(version)"
 kc -n "${NS}" set image "${DEPLOY}" "webapp=${IMG}:v1.0.0" | sed 's/^/      /'
 kc -n "${NS}" annotate "${DEPLOY}" kubernetes.io/change-cause="demo: update to v1.0.0" --overwrite >/dev/null
 kc -n "${NS}" rollout status "${DEPLOY}" --timeout=180s | tail -1 | sed 's/^/      /'
-sleep 2
+settle
 echo "      after update   : version $(version)"
 kc -n "${NS}" rollout undo "${DEPLOY}" 2>/dev/null | sed 's/^/      /'
 kc -n "${NS}" rollout status "${DEPLOY}" --timeout=180s | tail -1 | sed 's/^/      /'
 kc -n "${NS}" annotate "${DEPLOY}" kubernetes.io/change-cause="rollback to v1.1.0" --overwrite >/dev/null
-sleep 2
+settle
 echo "      after rollback : version $(version)"
-kc -n "${NS}" rollout history "${DEPLOY}" | sed 's/^/      /'
+# newest revisions only ("kubectl rollout history" lists every kept revision)
+kc -n "${NS}" rollout history "${DEPLOY}" | sed '/^ *$/d' | sed -n '2p' | sed 's/^/      /'
+kc -n "${NS}" rollout history "${DEPLOY}" | sed '/^ *$/d' | tail -n 2 | sed 's/^/      /'
 
 # ------------------------------------------------------------------- 6
 step "Harbor's policy inside Kubernetes - try to run legacy-nginx:1.16.1 (CRITICAL)"

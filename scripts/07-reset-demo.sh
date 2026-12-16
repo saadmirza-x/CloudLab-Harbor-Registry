@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Reset the demo data so 05-demo.sh can be run again from a clean state.
 # Removes ONLY this project's images/repositories (cloudlab-apps and
-# cloudlab-mirror, plus local tags that start with localhost:9443/). Users,
-# projects, robot account and policies created by 04-configure-harbor.sh are kept.
+# cloudlab-mirror, plus local tags that start with localhost:9443/) and the
+# app's Kubernetes deployment. Users, projects, robot accounts and policies
+# created by 04-configure-harbor.sh are kept.
 #
 # The dockerhub-cache proxy-cache project is kept as it is: a cache is not demo
 # data. For a multi-platform image (e.g. alpine:3.20) Harbor stores the tagged
@@ -54,5 +55,13 @@ hapi GET "/projects/${APP_ID}/immutabletagrules" | jq -r '.[] | "  rule \(.id) e
 
 log "Removing the demo container and local image tags for ${REGISTRY}"
 docker rm -f cloudlab-demo-webapp >/dev/null 2>&1 && ok "container removed" || ok "no demo container"
-docker images --format '{{.Repository}}:{{.Tag}}' | grep "^${REGISTRY}/" | xargs -r docker rmi -f >/dev/null
+docker images --format '{{.Repository}}:{{.Tag}}' | { grep "^${REGISTRY}/" || true; } | xargs -r docker rmi -f >/dev/null
 ok "local ${REGISTRY}/* tags removed"
+
+# The app on Kubernetes runs images that were just deleted from Harbor, so its
+# deployment is removed too; 09-kubernetes-setup.sh creates it again (fresh
+# rollout history). The namespace, pull secret and CI account are kept.
+if (prepare_kubeconfig) >/dev/null 2>&1 && kc get namespace "${KUBE_NAMESPACE}" >/dev/null 2>&1; then
+  log "Removing the app's Kubernetes deployment (run 09-kubernetes-setup.sh to deploy it again)"
+  kc -n "${KUBE_NAMESPACE}" delete deployment cloudlab-webapp --ignore-not-found | sed 's/^/      /'
+fi

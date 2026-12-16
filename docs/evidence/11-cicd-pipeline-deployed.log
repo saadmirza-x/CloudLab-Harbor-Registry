@@ -1,0 +1,39 @@
+  pipeline for cloudlab-webapp 1.2.0 (hardening: true) - commit a6cb4df
+  version running on Kubernetes now: 1.1.0
+
+[1;36m==> [stage 1/6] test - syntax check + unit tests of the app[0m
+      Ran 4 tests in 0.519s
+      OK
+[1;32m  [OK][0m unit tests passed
+
+[1;36m==> [stage 2/6] build - container image 1.2.0-build.20261216094831 + smoke test[0m
+[1;32m  [OK][0m image built; a test container answered with version 1.2.0
+
+[1;36m==> [stage 3/6] push - to Harbor as the CI robot account[0m
+[1;32m  [OK][0m pushed cloudlab-apps/cloudlab-webapp:1.2.0-build.20261216094831 (sha256:7780a3452ad1...)
+
+[1;36m==> [stage 4/6] security-gate - wait for Harbor's Trivy scan, block Critical/High[0m
+      vulnerabilities: 0 (none)
+[1;32m  [OK][0m no Critical or High vulnerabilities - image approved for deployment
+
+[1;36m==> [stage 5/6] deploy - rolling update on Kubernetes as ci-deployer[0m
+      deployment.apps/cloudlab-webapp image updated
+      deployment "cloudlab-webapp" successfully rolled out
+[1;32m  [OK][0m rolling update finished (3 pods replaced one at a time)
+
+[1;36m==> [stage 6/6] verify - the live app must report version 1.2.0[0m
+[1;32m  [OK][0m http://localhost:9091 serves version 1.2.0; 3 pods run sha256:7780a3452ad1...
+
+  STAGE            RESULT    TIME
+  test             passed    0s
+  build            passed    3s
+  push             passed    1s
+  security-gate    passed    4s
+  deploy           passed    19s
+  verify           passed    0s
+
+  PIPELINE SUCCEEDED - build 1.2.0-build.20261216094831, commit a6cb4df, 27s in total
+  2         demo: update to v1.0.0
+  3         rollback to v1.1.0
+  4         CI/CD 1.2.0-build.20261216094831 (commit a6cb4df)
+  

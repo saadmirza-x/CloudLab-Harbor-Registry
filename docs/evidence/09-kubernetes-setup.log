@@ -1,0 +1,41 @@
+
+[1;36m==> Connecting to Docker Desktop's Kubernetes (context 'docker-desktop' only)[0m
+      NAME                    STATUS   ROLES           AGE   VERSION
+      desktop-control-plane   Ready    control-plane   39d   v1.36.1
+
+[1;36m==> Making sure Harbor's certificate is valid for host.docker.internal[0m
+[1;32m  [OK][0m Harbor already serves the current certificate
+      names: DNS:localhost, DNS:host.docker.internal, IP Address:127.0.0.1, IP Address:0:0:0:0:0:0:0:1
+
+[1;36m==> Teaching each Kubernetes node to trust the CloudLab CA for host.docker.internal:9443[0m
+[1;32m  [OK][0m desktop-control-plane: verified HTTPS to Harbor works (registry answered 401 = login required)
+
+[1;36m==> Pull-only robot account for Kubernetes (project cloudlab-apps)[0m
+[1;32m  [OK][0m robot robot$cloudlab-apps+k8s-puller already exists
+
+[1;36m==> Applying the Kubernetes manifests in k8s/[0m
+      namespace/cloudlab unchanged
+      secret/harbor-pull unchanged
+      namespace/cloudlab unchanged
+      serviceaccount/ci-deployer unchanged
+      role.rbac.authorization.k8s.io/ci-deployer unchanged
+      rolebinding.rbac.authorization.k8s.io/ci-deployer unchanged
+      deployment.apps/cloudlab-webapp created
+      poddisruptionbudget.policy/cloudlab-webapp configured
+      service/cloudlab-webapp unchanged
+[1;32m  [OK][0m ci-deployer may patch deployments: yes
+[1;32m  [OK][0m ci-deployer may read secrets:      no
+[1;32m  [OK][0m ci-deployer may touch kube-system: no
+
+[1;36m==> Waiting for 3 pods to pull the image from Harbor and become ready[0m
+Waiting for deployment "cloudlab-webapp" rollout to finish: 0 of 3 updated replicas are available...
+Waiting for deployment "cloudlab-webapp" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "cloudlab-webapp" rollout to finish: 2 of 3 updated replicas are available...
+deployment "cloudlab-webapp" successfully rolled out
+      NAME                               READY   STATUS    RESTARTS   AGE   IP            NODE                    NOMINATED NODE   READINESS GATES
+      cloudlab-webapp-6d995d5bbb-9p9jc   1/1     Running   0          6s    10.244.0.44   desktop-control-plane   <none>           <none>
+      cloudlab-webapp-6d995d5bbb-lntfn   1/1     Running   0          6s    10.244.0.43   desktop-control-plane   <none>           <none>
+      cloudlab-webapp-6d995d5bbb-m2nxc   1/1     Running   0          6s    10.244.0.45   desktop-control-plane   <none>           <none>
+      NAME              TYPE           CLUSTER-IP      EXTERNAL-IP   PORT(S)          AGE
+      cloudlab-webapp   LoadBalancer   10.96.136.242   172.18.0.5    9091:30762/TCP   95m
+[1;32m  [OK][0m app on Kubernetes answers at http://localhost:9091 -> {"version":"1.1.0","hostname":"cloudlab-webapp-6d995d5bbb-m2nxc"}

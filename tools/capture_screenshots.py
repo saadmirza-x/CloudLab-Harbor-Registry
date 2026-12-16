@@ -167,13 +167,15 @@ def render_diagrams(browser):
 
 
 def k8s_pages(pw):
-    """Harbor pages that show the CI/CD builds and the Kubernetes pulls."""
+    """Harbor pages that show the CI/CD builds and the Kubernetes pulls:
+    (file name, page, text typed into the page's log filter or None)."""
     pid = {p["name"]: p["project_id"] for p in api("/projects?page_size=50", pw)}
     app = f"/harbor/projects/{pid['cloudlab-apps']}"
     return [
-        ("24-ci-builds-in-harbor", f"{app}/repositories/cloudlab-webapp/artifacts-tab"),
-        ("25-robot-accounts-ci-k8s", f"{app}/robot-account"),
-        ("26-project-logs-k8s-pulls", f"{app}/logs"),
+        ("24-ci-builds-in-harbor", f"{app}/repositories/cloudlab-webapp/artifacts-tab", None),
+        ("25-robot-accounts-ci-k8s", f"{app}/robot-account", None),
+        # the log is busy with the scanner's own entries: show only the Kubernetes robot
+        ("26-project-logs-k8s-pulls", f"{app}/logs", "k8s-puller"),
     ]
 
 
@@ -220,9 +222,16 @@ def shoot_k8s(browser, pw):
     ctx = browser.new_context(viewport=VIEWPORT, ignore_https_errors=True, color_scheme="light")
     ctx.add_init_script("try { localStorage.setItem('styleModeLocal', 'LIGHT'); } catch (e) {}")
     page = login(ctx, pw, shot_login=False)
-    for name, path in k8s_pages(pw):
+    for name, path, log_filter in k8s_pages(pw):
         page.goto(HARBOR + path, wait_until="networkidle")
         time.sleep(2.5)
+        if log_filter:
+            page.click("hbr-filter .search-btn")          # opens the hidden filter box
+            box = page.get_by_placeholder("Filter Logs")
+            box.fill(log_filter)
+            box.press("Enter")
+            page.wait_for_load_state("networkidle")
+            time.sleep(2)
         page.screenshot(path=str(SHOTS / f"{name}.png"))
         print("  saved", name)
     page.goto(K8S_APP, wait_until="networkidle")
