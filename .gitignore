@@ -1,0 +1,18 @@
+# downloaded installer files (fetched by scripts/01-download-installer.*)
+.downloads/
+
+# local secrets - never commit
+CREDENTIALS.local.txt
+*.key
+*.pem
+*.env
+secrets/
+
+# generated / temporary
+__pycache__/
+.venv/
+*.pyc
+*.log
+!docs/evidence/*.log
+~$*
+docs/~$*

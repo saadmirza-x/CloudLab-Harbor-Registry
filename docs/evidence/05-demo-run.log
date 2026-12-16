@@ -1,0 +1,128 @@
+
+[1;35m################################################################
+#  STEP 1: Build two versions of the sample web app
+################################################################[0m
+  base image: docker.io/library/python:3.13-alpine
+  v1.0.0 (first release)      : sha256:282df82b7b06aef65dcf0b5f8e91bf93f1032b6152e06f3d1d9f134bbcc2e2fe
+  v1.1.0 (hardened, no pip)  : sha256:0021dbfcaf3ed49918b94d4ab8900949ef95a589b4d049acc03a2098e9a0c44a
+
+[1;35m################################################################
+#  STEP 2: Developer pushes v1.0.0 - Harbor scans it automatically on arrival
+################################################################[0m
+  [cloud-developer] Login Succeeded
+  pushed: localhost:9443/cloudlab-apps/cloudlab-webapp:v1.0.0
+  scan status: Success
+  vulnerabilities : 8 total, 8 fixable
+  by severity     : High=5, Low=1, Medium=2
+  worst severity  : High
+  SBOM            : Success
+  details:
+    High	msgpack 1.1.2 -> fixed in 1.2.3  (CVE-2026-114613)
+    High	msgpack 1.1.2 -> fixed in 1.2.1  (GHSA-6v7p-g79w-8964)
+    High	setuptools 70.3.0 -> fixed in 78.1.1  (CVE-2025-47273)
+    Medium	setuptools 70.3.0 -> fixed in 83.0.0  (CVE-2026-59890)
+    Low	setuptools 70.3.0 -> fixed in 84.1.0  (GHSA-xmj3-9gf7-h52w)
+    High	urllib3 2.7.0 -> fixed in 2.8.0  (CVE-2026-97687)
+    High	urllib3 2.7.0 -> fixed in 2.8.0  (CVE-2026-97689)
+    Medium	urllib3 2.7.0 -> fixed in 2.8.0  (CVE-2026-97688)
+
+[1;35m################################################################
+#  STEP 3: CI pipeline (robot account) pushes the hardened v1.1.0
+################################################################[0m
+  [robot$cloudlab-apps+ci-pipeline] Login Succeeded
+  pushed: localhost:9443/cloudlab-apps/cloudlab-webapp:v1.1.0
+  pushed: localhost:9443/cloudlab-apps/cloudlab-webapp:latest
+  scan status: Success
+  vulnerabilities : 0 total, 0 fixable
+  by severity     : none
+  worst severity  : None
+  SBOM            : Success
+
+[1;35m################################################################
+#  STEP 4: Role-based access control - the viewer can pull but cannot push
+################################################################[0m
+  [cloud-viewer] Login Succeeded
+  pull as viewer OK: localhost:9443/cloudlab-apps/cloudlab-webapp:v1.1.0
+  push as viewer DENIED (expected): error from registry: unauthorized to access repository: cloudlab-apps/cloudlab-webapp, action: push: unauthorized to access repository: cloudlab-apps/cloudlab-webapp, action: push
+
+[1;35m################################################################
+#  STEP 5: Tag immutability - release tag v1.0.0 cannot be overwritten
+################################################################[0m
+  [cloud-developer] Login Succeeded
+  overwrite REJECTED (expected): error from registry: Failed to process request due to 'cloudlab-webapp:v1.0.0' configured as immutable.
+
+[1;35m################################################################
+#  STEP 6: Security gate - an old image with CRITICAL vulnerabilities is blocked
+################################################################[0m
+  pulled from Docker Hub: docker.io/library/nginx:1.16.1-alpine
+  pushed: localhost:9443/cloudlab-apps/legacy-nginx:1.16.1
+  scan status: Success
+  vulnerabilities : 31 total, 31 fixable
+  by severity     : Critical=2, High=14, Low=2, Medium=13
+  worst severity  : Critical
+  SBOM            : Success
+  docker pull BLOCKED (expected): 412 Precondition Failed
+  Harbor's explanation (same request made directly to the registry API):
+    PROJECTPOLICYVIOLATION: current image with 31 vulnerabilities cannot be pulled due to 
+    configured policy in 'Prevent images with vulnerability severity of "Critical" or higher from 
+    running.' To continue with pull, please contact your project administrator to exempt matched 
+    vulnerabilities through configuring the CVE allowlist.
+
+[1;35m################################################################
+#  STEP 7: Pull the app back from Harbor and run it
+################################################################[0m
+  [cloud-viewer] Login Succeeded
+  pulled: localhost:9443/cloudlab-apps/cloudlab-webapp:v1.1.0
+  container started: 84fd6e0cc339
+  GET http://localhost:9090/api/info ->
+    {
+      "app": "cloudlab-webapp",
+      "version": "1.1.0",
+      "hostname": "84fd6e0cc339",
+      "started_utc": "2026-12-16T01:29:14+00:00",
+      "python": "3.13.18"
+    }
+  Open http://localhost:9090 in a browser to see the page.
+
+[1;35m################################################################
+#  STEP 8: Proxy cache - pull a Docker Hub image THROUGH Harbor
+################################################################[0m
+  pulled via Harbor: localhost:9443/dockerhub-cache/library/alpine:3.20
+  cached in Harbor: dockerhub-cache/library/alpine  (artifacts=1, pulls=0)
+  The next pull of this image is served from Harbor - no trip to Docker Hub needed.
+
+[1;35m################################################################
+#  STEP 9: Replication - copy traefik/whoami:v1.12.0 from Docker Hub into cloudlab-mirror
+################################################################[0m
+  replication execution started (HTTP 201)
+  replication Succeed: total=1 succeed=1 failed=0
+  mirrored repository: cloudlab-mirror/whoami  (artifacts=1)
+
+[1;35m################################################################
+#  STEP 10: Audit log - every push, pull and delete is recorded
+################################################################[0m
+  2026-12-16T01:29:56Z  harbor#proxy-cache-service  create  artifact  dockerhub-cache/library/alpine@sha256:5138089bfe299f503a6b74e63fe38c42
+  2026-12-16T01:29:42Z  cloud-viewer  pull  artifact  dockerhub-cache/library/alpine@sha256:6243dec9286873e0392f0527f96c3946
+  2026-12-16T01:29:42Z  harbor#proxy-cache-service  create  artifact  dockerhub-cache/library/alpine@sha256:6243dec9286873e0392f0527f96c3946
+  2026-12-16T01:29:41Z  cloud-viewer  pull  artifact  dockerhub-cache/library/alpine@sha256:c64c687cbea9300178b30c95835354e3
+  2026-12-16T01:29:41Z  harbor#proxy-cache-service  create  artifact  dockerhub-cache/library/alpine@sha256:c64c687cbea9300178b30c95835354e3
+  2026-12-16T01:29:08Z  cloud-developer  create  artifact  cloudlab-apps/legacy-nginx:1.16.1
+  2026-12-16T01:28:54Z  robot$cloudlab-apps+ci-pipeline  create  artifact  cloudlab-apps/cloudlab-webapp:latest
+  2026-12-16T01:28:54Z  robot$cloudlab-apps+ci-pipeline  create  artifact  cloudlab-apps/cloudlab-webapp:v1.1.0
+  2026-12-16T01:28:50Z  cloud-developer  create  artifact  cloudlab-apps/cloudlab-webapp:v1.0.0
+  2026-12-16T01:28:40Z  admin  delete  repository  dockerhub-cache/library/alpine
+  2026-12-16T01:28:40Z  admin  delete  artifact  dockerhub-cache/library/alpine@sha256:c64c687cbea9300178b30c95835354e3
+  2026-12-16T01:28:40Z  admin  delete  artifact  dockerhub-cache/library/alpine@sha256:6243dec9286873e0392f0527f96c3946
+  2026-12-16T01:28:40Z  admin  delete  repository  cloudlab-mirror/whoami
+  2026-12-16T01:28:40Z  admin  delete  artifact  cloudlab-mirror/whoami@sha256:c4717a8d1f0134a7444e24f881160e033991f230
+
+[1;35m################################################################
+#  STEP 11: Summary - what is stored in Harbor now
+################################################################[0m
+  cloudlab-apps/legacy-nginx:1.16.1 | size 8.4 MB | vulns 31 | worst Critical
+  cloudlab-apps/cloudlab-webapp:latest,v1.1.0 | size 16.1 MB | vulns 0 | worst None
+  cloudlab-apps/cloudlab-webapp:v1.0.0 | size 16.1 MB | vulns 8 | worst High
+  cloudlab-mirror/whoami:v1.12.0 | size 14.1 MB | vulns 41 | worst High
+  dockerhub-cache/library/alpine:3.20 | size 3.5 MB | vulns 2 | worst High
+
+[1;32mDemo finished. Harbor UI: https://localhost:9443  |  App: http://localhost:9090[0m

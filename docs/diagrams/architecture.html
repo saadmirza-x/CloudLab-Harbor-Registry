@@ -1,0 +1,87 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>CloudLab Harbor - architecture</title>
+<style>
+  body { margin:0; background:#ffffff; font-family:"Segoe UI",Arial,sans-serif; color:#0f172a; }
+  .canvas { width:1400px; padding:28px 30px 30px; box-sizing:border-box; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .sub { color:#475569; font-size:15px; margin-bottom:20px; }
+  .row { display:flex; gap:22px; align-items:stretch; }
+  .col-users { width:250px; display:flex; flex-direction:column; gap:14px; }
+  .actor { border:2px solid #94a3b8; border-radius:10px; padding:10px 12px; background:#f8fafc; font-size:14px; }
+  .actor b { display:block; font-size:15px; margin-bottom:2px; }
+  .host { flex:1; border:3px solid #0f766e; border-radius:14px; padding:14px 16px 16px; background:#f0fdfa; position:relative; }
+  .host-title { font-weight:700; color:#0f766e; font-size:16px; margin-bottom:10px; }
+  .net { border:2px dashed #0369a1; border-radius:12px; padding:12px; background:#f0f9ff; }
+  .net-title { font-weight:600; color:#0369a1; font-size:14px; margin-bottom:10px; }
+  .grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }
+  .svc { border-radius:9px; padding:9px 10px; font-size:13px; line-height:1.35; background:#fff; border:2px solid #cbd5e1; }
+  .svc b { font-size:14px; display:block; }
+  .svc i { color:#64748b; font-style:normal; font-size:12px; }
+  .entry { border-color:#0f766e; background:#ccfbf1; }
+  .app  { border-color:#7c3aed; background:#f5f3ff; }
+  .sec  { border-color:#dc2626; background:#fef2f2; }
+  .data { border-color:#b45309; background:#fffbeb; }
+  .ops  { border-color:#2563eb; background:#eff6ff; }
+  .storage { margin-top:12px; display:flex; gap:10px; }
+  .disk { flex:1; border:2px solid #b45309; border-radius:9px; background:#fff7ed; padding:8px 10px; font-size:13px; }
+  .col-ext { width:250px; display:flex; flex-direction:column; gap:14px; }
+  .ext { border:2px solid #64748b; border-radius:10px; padding:10px 12px; background:#f1f5f9; font-size:14px; }
+  .ext b { display:block; font-size:15px; }
+  .arrow { color:#0f766e; font-weight:700; font-size:13px; text-align:center; }
+  .legend { margin-top:16px; display:flex; gap:18px; font-size:13px; color:#334155; flex-wrap:wrap; }
+  .sw { display:inline-block; width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-right:5px; border:2px solid; }
+  .ports { font-size:12.5px; color:#0f766e; margin-top:4px; }
+</style></head>
+<body><div class="canvas">
+<h1>CloudLab Harbor &mdash; system architecture</h1>
+<div class="sub">Harbor v2.15.5 running as 10 cooperating containers (Docker Compose project <b>cloudlab-harbor</b>) on Docker Desktop + WSL 2 Ubuntu</div>
+<div class="row">
+  <div class="col-users">
+    <div class="actor"><b>Administrator</b>web browser &rarr; https://localhost:9443<br>manages projects, users, policies</div>
+    <div class="actor"><b>cloud-developer</b>docker push / pull<br>role: Developer</div>
+    <div class="actor"><b>cloud-viewer</b>docker pull only<br>role: Guest</div>
+    <div class="actor"><b>CI/CD robot</b>robot$cloudlab-apps+ci-pipeline<br>push + pull, expires in 30 days</div>
+    <div class="actor"><b>Automation scripts</b>REST API /api/v2.0<br>(scripts/04-configure-harbor.sh)</div>
+    <div class="arrow">all traffic &rarr; HTTPS (TLS) &rarr;</div>
+  </div>
+  <div class="host">
+    <div class="host-title">Host: Windows 11 laptop &middot; Docker Desktop engine &middot; files in WSL 2 Ubuntu under /opt/cloudlab-harbor</div>
+    <div class="net">
+      <div class="net-title">Private Docker network: cloudlab-harbor_harbor (only the proxy is published to the host)</div>
+      <div class="grid">
+        <div class="svc entry"><b>cloudlab-nginx</b>reverse proxy, TLS termination<div class="ports">host ports 9443 (HTTPS), 9080 &rarr; redirect</div></div>
+        <div class="svc app"><b>cloudlab-harbor-portal</b>web user interface<br><i>Angular single-page app</i></div>
+        <div class="svc app"><b>cloudlab-harbor-core</b>API, authentication, RBAC, policy checks, token service</div>
+        <div class="svc app"><b>cloudlab-registry</b>stores &amp; serves image layers (Docker Distribution)</div>
+        <div class="svc app"><b>cloudlab-registryctl</b>registry controller<br><i>garbage collection</i></div>
+        <div class="svc ops"><b>cloudlab-harbor-jobservice</b>background jobs: scans, replication, retention, GC</div>
+        <div class="svc sec"><b>cloudlab-trivy-adapter</b>Trivy vulnerability scanner + SBOM generator</div>
+        <div class="svc data"><b>cloudlab-harbor-db</b>PostgreSQL: users, projects, policies, scan reports</div>
+        <div class="svc data"><b>cloudlab-redis</b>Valkey/Redis: cache + job queue</div>
+        <div class="svc ops"><b>cloudlab-harbor-log</b>central log collector (syslog)<div class="ports">127.0.0.1:1524 only</div></div>
+        <div class="svc" style="border-color:#7c3aed;background:#faf5ff"><b>cloudlab-demo-webapp</b>sample app pulled from Harbor<div class="ports">host port 9090</div></div>
+        <div class="svc" style="border-style:dashed"><b>harbor.yml</b>single config file &rarr; <i>prepare</i> container generates all component configs</div>
+      </div>
+      <div class="storage">
+        <div class="disk"><b>/opt/cloudlab-harbor/data</b> &mdash; image blobs, database, Redis, CA &amp; secret keys</div>
+        <div class="disk"><b>/opt/cloudlab-harbor/logs</b> &mdash; one log file per component</div>
+        <div class="disk"><b>/opt/cloudlab-harbor/certs</b> &mdash; private CA + server certificate</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-ext">
+    <div class="arrow">&larr; outbound HTTPS &rarr;</div>
+    <div class="ext"><b>Docker Hub</b>remote registry endpoint &ldquo;docker-hub&rdquo;</div>
+    <div class="ext"><b>Proxy cache</b>project <i>dockerhub-cache</i> fetches images on first pull, then serves them locally</div>
+    <div class="ext"><b>Replication</b>rule copies <i>traefik/whoami:v1.12.0</i> into project <i>cloudlab-mirror</i></div>
+    <div class="ext"><b>Trivy vulnerability DB</b>downloaded by the scanner from ghcr.io / mirror.gcr.io</div>
+  </div>
+</div>
+<div class="legend">
+  <span><span class="sw" style="border-color:#0f766e;background:#ccfbf1"></span>entry point</span>
+  <span><span class="sw" style="border-color:#7c3aed;background:#f5f3ff"></span>application services</span>
+  <span><span class="sw" style="border-color:#2563eb;background:#eff6ff"></span>operations / background</span>
+  <span><span class="sw" style="border-color:#dc2626;background:#fef2f2"></span>security scanning</span>
+  <span><span class="sw" style="border-color:#b45309;background:#fffbeb"></span>data stores</span>
+</div>
+</div></body></html>

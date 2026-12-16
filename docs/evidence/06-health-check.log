@@ -1,0 +1,47 @@
+
+[1;36m==> Containers in compose project 'cloudlab-harbor'[0m
+NAME                         IMAGE                                   STATUS
+cloudlab-harbor-core         goharbor/harbor-core:v2.15.5            Up 16 minutes (healthy)
+cloudlab-harbor-db           goharbor/harbor-db:v2.15.5              Up 16 minutes (healthy)
+cloudlab-harbor-jobservice   goharbor/harbor-jobservice:v2.15.5      Up 16 minutes (healthy)
+cloudlab-harbor-log          goharbor/harbor-log:v2.15.5             Up 16 minutes (healthy)
+cloudlab-harbor-portal       goharbor/harbor-portal:v2.15.5          Up 16 minutes (healthy)
+cloudlab-nginx               goharbor/nginx-photon:v2.15.5           Up 16 minutes (healthy)
+cloudlab-redis               goharbor/valkey-photon:v2.15.5          Up 16 minutes (healthy)
+cloudlab-registry            goharbor/registry-photon:v2.15.5        Up 16 minutes (healthy)
+cloudlab-registryctl         goharbor/harbor-registryctl:v2.15.5     Up 16 minutes (healthy)
+cloudlab-trivy-adapter       goharbor/trivy-adapter-photon:v2.15.5   Up 16 minutes (healthy)
+
+[1;36m==> Harbor component health (GET /api/v2.0/health)[0m
+  overall: healthy
+  core: healthy
+  database: healthy
+  jobservice: healthy
+  portal: healthy
+  redis: healthy
+  registry: healthy
+  registryctl: healthy
+  trivy: healthy
+
+[1;36m==> System info (GET /api/v2.0/systeminfo)[0m
+{
+  "harbor_version": "v2.15.5-8c17ef6e",
+  "auth_mode": "db_auth",
+  "registry_url": "localhost:9443",
+  "external_url": "https://localhost:9443"
+}
+
+[1;36m==> HTTP is redirected to HTTPS[0m
+  http://localhost:9080/ -> HTTP 308 redirect to https://localhost:9443/
+
+[1;36m==> TLS certificate presented on port 9443[0m
+  subject=O = CloudLab, OU = CE408L Cloud Computing Lab, CN = localhost
+  issuer=O = CloudLab, OU = CE408L Cloud Computing Lab, CN = CloudLab Harbor Root CA
+  notAfter=Mar 20 01:12:25 2029 GMT
+  Verify return code: 0 (ok)
+
+[1;36m==> Docker Registry v2 API endpoint[0m
+  GET /v2/ without login -> 401 (401 = login required, as expected)
+
+[1;36m==> Scanner registered in Harbor[0m
+  Trivy  default=true  url=http://trivy-adapter:8080

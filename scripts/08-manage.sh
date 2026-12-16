@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Day-to-day management of THIS project's Harbor installation only.
+#
+#   bash 08-manage.sh status     show containers and health
+#   bash 08-manage.sh stop       stop Harbor (data is kept)
+#   bash 08-manage.sh start      start Harbor again
+#   bash 08-manage.sh logs       last lines of each component's log file
+#   bash 08-manage.sh uninstall  remove this project's containers, network and
+#                                ${BASE_DIR} (asks for confirmation)
+#
+# Every command is scoped to compose project "${COMPOSE_PROJECT_NAME}" and
+# containers named "${CONTAINER_PREFIX}*", so nothing else on the host is touched.
+source "$(dirname "$0")/lib/common.sh"
+require_root
+
+compose() { docker compose -p "${COMPOSE_PROJECT_NAME}" -f "${HARBOR_DIR}/docker-compose.yml" "$@"; }
+
+case "${1:-status}" in
+  status)
+    compose ps --format 'table {{.Name}}\t{{.Status}}\t{{.Ports}}'
+    printf '\n  overall health: %s\n' "$(curl -sk "${API}/health" | jq -r '.status' 2>/dev/null || echo unreachable)"
+    ;;
+  stop)
+    log "Stopping Harbor (data in ${DATA_DIR} is kept)"
+    docker stop cloudlab-demo-webapp >/dev/null 2>&1 || true
+    compose stop
+    ;;
+  start)
+    log "Starting Harbor"
+    compose up -d
+    docker start cloudlab-demo-webapp >/dev/null 2>&1 || true
+    for _ in $(seq 1 40); do
+      [[ "$(curl -sk "${API}/health" | jq -r '.status' 2>/dev/null)" == "healthy" ]] && { ok "Harbor is healthy: ${HARBOR_URL}"; exit 0; }
+      sleep 3
+    done
+    warn "Harbor is not healthy yet - run: bash $0 status"
+    ;;
+  logs)
+    for f in "${LOG_DIR}"/*.log; do
+      printf '\n\033[1;36m--- %s ---\033[0m\n' "$(basename "$f")"
+      tail -n 5 "$f" | cut -c1-220
+    done
+    ;;
+  uninstall)
+    [[ "${BASE_DIR}" == "/opt/cloudlab-harbor" ]] || die "unexpected BASE_DIR '${BASE_DIR}' - refusing to delete"
+    warn "This deletes this project's Harbor containers, network and ALL data in ${BASE_DIR}."
+    read -r -p "  Type 'yes' to continue: " answer
+    [[ "${answer}" == "yes" ]] || die "cancelled"
+    docker rm -f cloudlab-demo-webapp >/dev/null 2>&1 || true
+    compose down
+    rm -rf "${BASE_DIR}"
+    rm -f "${LOCAL_CRED_FILE}"
+    ok "removed. (Docker images goharbor/*:${HARBOR_VERSION} are kept; remove them with 'docker rmi' if you wish.)"
+    ;;
+  *)
+    die "usage: $0 {status|stop|start|logs|uninstall}"
+    ;;
+esac

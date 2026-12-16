@@ -1,0 +1,44 @@
+
+[1;36m==> Creating users[0m
+[1;32m  [OK][0m user cloud-developer (HTTP 409)
+[1;32m  [OK][0m user cloud-viewer (HTTP 409)
+
+[1;36m==> Adding Docker Hub as a remote registry endpoint[0m
+[1;32m  [OK][0m registry endpoint docker-hub already exists
+      id=1 type=docker-hub url=https://hub.docker.com status=healthy
+
+[1;36m==> Creating projects[0m
+[1;32m  [OK][0m project cloudlab-apps (HTTP 409)
+[1;32m  [OK][0m project dockerhub-cache (proxy cache) (HTTP 409)
+[1;32m  [OK][0m project cloudlab-mirror (HTTP 409)
+[1;32m  [OK][0m project ids: cloudlab-apps=2 dockerhub-cache=3 cloudlab-mirror=4
+
+[1;36m==> Giving users roles in projects (least privilege)[0m
+[1;32m  [OK][0m cloud-developer -> Developer in project 2 (HTTP 409)
+[1;32m  [OK][0m cloud-viewer -> Guest in project 2 (HTTP 409)
+[1;32m  [OK][0m cloud-developer -> Guest in project 4 (HTTP 409)
+[1;32m  [OK][0m cloud-developer -> Guest in project 3 (HTTP 409)
+[1;32m  [OK][0m cloud-viewer -> Guest in project 3 (HTTP 409)
+
+[1;36m==> Tag immutability: tags starting with 'v' can never be overwritten[0m
+[1;32m  [OK][0m immutable rule already present
+
+[1;36m==> Tag retention: keep the 5 most recently pushed artifacts per repository (runs weekly)[0m
+[1;32m  [OK][0m retention policy already present (id 2)
+
+[1;36m==> Robot account for CI/CD (push + pull on cloudlab-apps only, expires in 30 days)[0m
+[1;32m  [OK][0m robot robot$cloudlab-apps+ci-pipeline already exists
+
+[1;36m==> Replication rule: copy traefik/whoami:v1.12.0 from Docker Hub into cloudlab-mirror[0m
+[1;32m  [OK][0m replication policy already present
+
+[1;36m==> System-wide settings[0m
+[1;32m  [OK][0m only admins can create projects, self-registration off (HTTP 200)
+[1;32m  [OK][0m daily scan-all schedule (02:00) (HTTP 200)
+[1;32m  [OK][0m weekly garbage-collection schedule (Sunday 03:00) (HTTP 201)
+
+[1;36m==> Configuration complete[0m
+  project cloudlab-apps  public=false  auto_scan=true  prevent_vul=true  proxy_cache=false
+  project cloudlab-mirror  public=false  auto_scan=true  prevent_vul=false  proxy_cache=false
+  project dockerhub-cache  public=false  auto_scan=true  prevent_vul=false  proxy_cache=true
+  project library  public=true  auto_scan=false  prevent_vul=false  proxy_cache=false

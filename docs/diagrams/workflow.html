@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>CloudLab Harbor - secure delivery workflow</title>
+<style>
+  body { margin:0; background:#fff; font-family:"Segoe UI",Arial,sans-serif; color:#0f172a; }
+  .canvas { width:1400px; padding:26px 30px; box-sizing:border-box; }
+  h1 { font-size:24px; margin:0 0 4px; } .sub { color:#475569; font-size:15px; margin-bottom:22px; }
+  .flow { display:flex; align-items:center; gap:8px; }
+  .box { flex:1; border-radius:12px; padding:12px 12px 14px; border:2px solid; min-height:150px; font-size:13.5px; line-height:1.4; }
+  .box h3 { margin:0 0 6px; font-size:16px; } .n { font-size:12px; font-weight:700; letter-spacing:.5px; opacity:.75; }
+  .arr { font-size:28px; color:#64748b; }
+  .b1 { border-color:#7c3aed; background:#f5f3ff; } .b2 { border-color:#0f766e; background:#f0fdfa; }
+  .b3 { border-color:#dc2626; background:#fef2f2; } .b4 { border-color:#b45309; background:#fffbeb; }
+  .b5 { border-color:#2563eb; background:#eff6ff; } .b6 { border-color:#16a34a; background:#f0fdf4; }
+  .gates { margin-top:22px; display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  .gate { border:2px solid #334155; border-radius:10px; padding:10px 12px; font-size:13.5px; background:#f8fafc; }
+  .gate b { display:block; font-size:14.5px; margin-bottom:3px; }
+  .ok { color:#15803d; font-weight:700; } .no { color:#b91c1c; font-weight:700; }
+</style></head>
+<body><div class="canvas">
+<h1>Secure image delivery workflow demonstrated in this project</h1>
+<div class="sub">From source code to a running container &mdash; every image passes through Harbor's checks</div>
+<div class="flow">
+  <div class="box b1"><div class="n">STEP 1</div><h3>Build</h3>Dockerfile + app.py &rarr; container image<br><b>v1.0.0</b> (with pip) and hardened <b>v1.1.0</b></div><div class="arr">&rarr;</div>
+  <div class="box b2"><div class="n">STEP 2</div><h3>Authenticate &amp; push</h3>docker login over HTTPS as a user or robot account; Harbor checks the role (RBAC)</div><div class="arr">&rarr;</div>
+  <div class="box b3"><div class="n">STEP 3</div><h3>Scan + SBOM</h3>Trivy scans automatically on push and lists every package (SBOM)<br>v1.0.0: 8 issues &middot; v1.1.0: 0</div><div class="arr">&rarr;</div>
+  <div class="box b4"><div class="n">STEP 4</div><h3>Store &amp; protect</h3>immutable <b>v*</b> tags, 5 GB quota, retention keeps latest 5, weekly garbage collection</div><div class="arr">&rarr;</div>
+  <div class="box b5"><div class="n">STEP 5</div><h3>Policy gate on pull</h3>images with CRITICAL vulnerabilities are refused (HTTP 412)</div><div class="arr">&rarr;</div>
+  <div class="box b6"><div class="n">STEP 6</div><h3>Run</h3>approved image pulled and started: <b>http://localhost:9090</b></div>
+</div>
+<div class="gates">
+  <div class="gate"><b>Viewer pushes an image</b><span class="no">DENIED</span> &mdash; Guest role may only pull</div>
+  <div class="gate"><b>Developer overwrites v1.0.0</b><span class="no">REJECTED</span> &mdash; tag is immutable</div>
+  <div class="gate"><b>Pull nginx:1.16.1 (2 Critical CVEs)</b><span class="no">BLOCKED</span> &mdash; deployment security policy</div>
+  <div class="gate"><b>Pull hardened app v1.1.0</b><span class="ok">ALLOWED</span> &mdash; 0 vulnerabilities, runs successfully</div>
+</div>
+</div></body></html>
