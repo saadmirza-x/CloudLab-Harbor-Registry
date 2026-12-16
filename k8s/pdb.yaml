@@ -1,0 +1,14 @@
+# High availability: planned maintenance (for example draining the node) may
+# never take the app below 2 running pods.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cloudlab-webapp
+  namespace: cloudlab
+  labels:
+    app.kubernetes.io/part-of: cloudlab-harbor
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudlab-webapp

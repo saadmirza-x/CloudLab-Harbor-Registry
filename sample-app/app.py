@@ -13,7 +13,9 @@ Endpoints
 import json
 import os
 import platform
+import signal
 import socket
+import sys
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -97,6 +99,15 @@ class Handler(BaseHTTPRequestHandler):
         print(f"{self.address_string()} - {fmt % args}", flush=True)
 
 
+def _stop(signum, _frame):
+    # Docker and Kubernetes send SIGTERM before stopping a container. As the
+    # container's main process (PID 1) the app must handle it itself,
+    # otherwise it is killed only after the grace period (30 s by default).
+    print(f"received signal {signum} - shutting down", flush=True)
+    sys.exit(0)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, _stop)
     print(f"cloudlab-webapp v{VERSION} listening on port {PORT}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

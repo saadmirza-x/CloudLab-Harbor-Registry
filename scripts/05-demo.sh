@@ -65,12 +65,12 @@ scan_summary() {  # scan_summary repo-name reference
 # ---------------------------------------------------------------------------
 step "Build two versions of the sample web app"
 docker pull -q "${BASE_IMAGE}" | sed 's/^/  base image: /'
-cd "${REPO_DIR}/sample-app"
+cd "${REPO_DIR}/sample-app" || exit 1
 dk build -q --provenance=false --build-arg APP_VERSION=1.0.0 --build-arg HARDEN=false \
   -t "${APP_REPO}:v1.0.0" . | sed 's/^/  v1.0.0 (first release)      : /'
 dk build -q --provenance=false --build-arg APP_VERSION=1.1.0 --build-arg HARDEN=true \
   -t "${APP_REPO}:v1.1.0" -t "${APP_REPO}:latest" . | sed 's/^/  v1.1.0 (hardened, no pip)  : /'
-cd - >/dev/null
+cd - >/dev/null || exit 1
 
 # ---------------------------------------------------------------------------
 step "Developer pushes v1.0.0 - Harbor scans it automatically on arrival"

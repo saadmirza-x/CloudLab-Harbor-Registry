@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Day-to-day management of THIS project's Harbor installation only.
 #
-#   bash 08-manage.sh status     show containers and health
+#   bash 08-manage.sh status     show containers, health and the app on Kubernetes
 #   bash 08-manage.sh stop       stop Harbor (data is kept)
 #   bash 08-manage.sh start      start Harbor again
 #   bash 08-manage.sh logs       last lines of each component's log file
@@ -19,6 +19,10 @@ case "${1:-status}" in
   status)
     compose ps --format 'table {{.Name}}\t{{.Status}}\t{{.Ports}}'
     printf '\n  overall health: %s\n' "$(curl -sk "${API}/health" | jq -r '.status' 2>/dev/null || echo unreachable)"
+    if (prepare_kubeconfig) >/dev/null 2>&1 && kc get namespace "${KUBE_NAMESPACE}" >/dev/null 2>&1; then
+      printf '\n  Kubernetes (namespace %s):\n' "${KUBE_NAMESPACE}"
+      kc -n "${KUBE_NAMESPACE}" get deployment,pods,service 2>/dev/null | sed 's/^/    /'
+    fi
     ;;
   stop)
     log "Stopping Harbor (data in ${DATA_DIR} is kept)"
@@ -43,9 +47,16 @@ case "${1:-status}" in
     ;;
   uninstall)
     [[ "${BASE_DIR}" == "/opt/cloudlab-harbor" ]] || die "unexpected BASE_DIR '${BASE_DIR}' - refusing to delete"
-    warn "This deletes this project's Harbor containers, network and ALL data in ${BASE_DIR}."
+    warn "This deletes this project's Harbor containers, network and ALL data in ${BASE_DIR},"
+    warn "plus the '${KUBE_NAMESPACE}' namespace and the CA trust added to the Kubernetes node."
     read -r -p "  Type 'yes' to continue: " answer
     [[ "${answer}" == "yes" ]] || die "cancelled"
+    if (prepare_kubeconfig) >/dev/null 2>&1; then
+      kc delete namespace "${KUBE_NAMESPACE}" --ignore-not-found
+      for NODE in $(kc get nodes -o jsonpath='{.items[*].metadata.name}'); do
+        docker exec "${NODE}" rm -rf "/etc/containerd/certs.d/${K8S_REGISTRY}" 2>/dev/null || true
+      done
+    fi
     docker rm -f cloudlab-demo-webapp >/dev/null 2>&1 || true
     compose down
     rm -rf "${BASE_DIR}"

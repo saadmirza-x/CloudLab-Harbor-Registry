@@ -35,9 +35,22 @@ export REGISTRY="${HARBOR_HOSTNAME}:${HTTPS_PORT}"
 export HARBOR_URL="https://${REGISTRY}"
 export API="${HARBOR_URL}/api/v2.0"
 
+# ---- Kubernetes (the single-node cluster built into Docker Desktop) -------
+export KUBE_CONTEXT="docker-desktop"            # never any other cluster
+export KUBE_NAMESPACE="cloudlab"                # everything lives in this namespace
+export KUBE_DIR="${BASE_DIR}/kube"
+export KUBECONFIG_FILE="${KUBE_DIR}/admin.kubeconfig"     # docker-desktop context only
+export DEPLOYER_KUBECONFIG="${KUBE_DIR}/deployer.kubeconfig"  # limited CI/CD account
+# The Kubernetes node reaches this machine as host.docker.internal, so the
+# cluster pulls from Harbor through that name (same Harbor, same port).
+export K8S_REGISTRY="host.docker.internal:${HTTPS_PORT}"
+export K8S_APP_PORT="9091"                       # LoadBalancer port of the app on Kubernetes
+export APP_IMAGE_REPO="cloudlab-apps/cloudlab-webapp"
+
 # ---- Repository folder (this git repo) ------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+export REPO_DIR
 export LOCAL_CRED_FILE="${REPO_DIR}/CREDENTIALS.local.txt"   # git-ignored
 
 # ---- Helpers ----------------------------------------------------------------
@@ -58,6 +71,26 @@ load_secrets() {
 
 # docker client that keeps its logins separate from any other project
 dk() { DOCKER_CONFIG="${DOCKER_CLIENT_CONFIG}" docker "$@"; }
+
+# kubectl locked to the Docker Desktop cluster through a private kubeconfig,
+# so a command can never reach another cluster listed in ~/.kube/config
+kc() { KUBECONFIG="${KUBECONFIG_FILE}" kubectl --context "${KUBE_CONTEXT}" "$@"; }
+
+# Copy ONLY the docker-desktop context into KUBECONFIG_FILE. Docker Desktop
+# writes it to the Windows user's ~/.kube/config (its API port can change
+# after a restart, so this is refreshed every time).
+prepare_kubeconfig() {
+  command -v kubectl >/dev/null || die "kubectl not found (enable Docker Desktop's WSL integration)"
+  local src="" c
+  for c in "${KUBECONFIG_SOURCE:-}" "${HOME}/.kube/config" /mnt/c/Users/*/.kube/config; do
+    if [[ -n "${c}" && -f "${c}" ]] && grep -qE "name: ${KUBE_CONTEXT}"$'\r'"?$" "${c}"; then src="${c}"; break; fi
+  done
+  [[ -n "${src}" ]] || die "No kubeconfig with context '${KUBE_CONTEXT}' found - turn on Kubernetes in Docker Desktop (Settings > Kubernetes)."
+  mkdir -p "${KUBE_DIR}" && chmod 700 "${KUBE_DIR}"
+  KUBECONFIG="${src}" kubectl config view --minify --flatten --context "${KUBE_CONTEXT}" > "${KUBECONFIG_FILE}"
+  chmod 600 "${KUBECONFIG_FILE}"
+  kc get --raw /readyz >/dev/null 2>&1 || die "Kubernetes API not reachable - is Kubernetes running in Docker Desktop?"
+}
 
 # Harbor REST API call as admin: hapi METHOD PATH [JSON_BODY]
 hapi() {

@@ -24,7 +24,7 @@ else
   curl -fsSL -o "${STAGE}/md5sum" "${RELEASE_URL}/md5sum"
 fi
 cp "${STAGE}/${TARBALL}" "${STAGE}/md5sum" "${DOWNLOAD_DIR}/"
-cd "${DOWNLOAD_DIR}"
+cd "${DOWNLOAD_DIR}" || exit 1
 ok "installer size: $(du -h "${TARBALL}" | cut -f1)"
 
 log "Verifying checksum"

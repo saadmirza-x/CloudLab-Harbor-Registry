@@ -1,0 +1,106 @@
+# Continuous integration in the cloud (GitHub-hosted runners).
+#
+# The same steps as scripts/11-cicd-pipeline.sh, run on every push:
+#   1. test    - unit tests of the app + lint of every shell script
+#   2. build   - build the image and smoke-test a container
+#   3. scan    - security gate with Trivy (the scanner Harbor uses, same version):
+#                fail on any Critical or High vulnerability
+#   4. deploy  - create a throw-away Kubernetes cluster (kind) on the runner,
+#                apply the manifests in k8s/ and wait for the rolling update
+#   5. verify  - call the app through its Kubernetes Service
+#
+# The local Harbor registry is not reachable from the internet, so here the
+# image goes straight into the test cluster; the push to Harbor and the deploy
+# to Docker Desktop's cluster are done by scripts/11-cicd-pipeline.sh.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: cloudlab-webapp:ci-${{ github.sha }}
+  TRIVY_VERSION: "0.76.2"
+
+jobs:
+  test:
+    name: Unit tests and script lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unit tests (Python standard library only)
+        run: python3 -m unittest discover -s sample-app -v
+
+      - name: ShellCheck every script
+        run: |
+          shellcheck --version | head -2
+          shellcheck --severity=warning scripts/*.sh scripts/lib/*.sh
+
+  build-scan-deploy:
+    name: Build, scan, deploy to Kubernetes
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the container image
+        run: |
+          docker build --build-arg APP_VERSION="ci-${GITHUB_SHA::7}" -t "${IMAGE}" sample-app
+          docker image ls "${IMAGE%%:*}"
+
+      - name: Smoke test a container
+        run: |
+          docker run -d --name smoke "${IMAGE}"
+          for _ in $(seq 1 15); do
+            docker exec smoke wget -qO- http://127.0.0.1:8000/health && break
+            sleep 1
+          done
+          echo
+          docker exec smoke wget -qO- http://127.0.0.1:8000/api/info
+          docker rm -f smoke
+
+      - name: Security gate - Trivy, fail on Critical or High
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            "aquasec/trivy:${TRIVY_VERSION}" image --no-progress \
+            --severity CRITICAL,HIGH --exit-code 1 "${IMAGE}"
+
+      - name: Create a Kubernetes test cluster (kind)
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: cloudlab-ci
+
+      - name: Deploy the manifests from k8s/
+        run: |
+          kind load docker-image "${IMAGE}" --name cloudlab-ci
+          mkdir -p /tmp/k8s && cp k8s/*.yaml /tmp/k8s/
+          # use the image built above instead of the one in the local Harbor
+          sed -i -e "s#image: host.docker.internal:9443/cloudlab-apps/cloudlab-webapp:.*#image: ${IMAGE}#" \
+                 -e "s#imagePullPolicy: Always#imagePullPolicy: IfNotPresent#" /tmp/k8s/deployment.yaml
+          grep -n "image" /tmp/k8s/deployment.yaml
+          kubectl apply -f /tmp/k8s/00-namespace.yaml
+          kubectl apply -f /tmp/k8s/
+          kubectl -n cloudlab rollout status deployment/cloudlab-webapp --timeout=180s
+          kubectl -n cloudlab get deployment,pods,service,pdb -o wide
+
+      - name: Verify the app through its Service
+        run: |
+          for _ in 1 2 3; do
+            kubectl -n cloudlab exec deploy/cloudlab-webapp -- wget -qO- http://cloudlab-webapp:9091/api/info
+            echo
+          done
+          test "$(kubectl -n cloudlab get deploy cloudlab-webapp -o jsonpath='{.status.readyReplicas}')" = "3"
+
+      - name: Show cluster events if something failed
+        if: failure()
+        run: kubectl get events -A --sort-by=.lastTimestamp | tail -40 || true

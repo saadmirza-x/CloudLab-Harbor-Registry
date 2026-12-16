@@ -123,16 +123,21 @@ ROBOT_FULL="robot\$${APP_PROJECT}+ci-pipeline"
 # project-level robots only show up when the query names the level + project
 OLD_ROBOT_ID="$(hapi GET "/robots?q=Level%3Dproject%2CProjectID%3D${APP_ID}&page_size=100" \
   | jq -r --arg n "${ROBOT_FULL}" '.[] | select(.name==$n) | .id')"
+# push/pull images, read artifacts and their scan reports, start scans
+ROBOT_PERMS="$(jq -n --arg ns "${APP_PROJECT}" '[{kind:"project", namespace:$ns, access:[
+  {resource:"repository", action:"push"}, {resource:"repository", action:"pull"},
+  {resource:"artifact", action:"read"},   {resource:"artifact-addition", action:"read"},
+  {resource:"scan", action:"create"} ]}]')"
 if [[ -n "${OLD_ROBOT_ID}" ]] && grep -q '^ROBOT_SECRET=' "${SECRET_FILE}"; then
   ok "robot ${ROBOT_FULL} already exists"
+  # keep its secret, but make sure the permission list is current
+  expect "robot permissions up to date" "$(hapi_code PUT "/robots/${OLD_ROBOT_ID}" \
+    "$(hapi GET "/robots/${OLD_ROBOT_ID}" | jq --argjson p "${ROBOT_PERMS}" '.permissions = $p')")" 200
 else
   [[ -n "${OLD_ROBOT_ID}" ]] && hapi_code DELETE "/robots/${OLD_ROBOT_ID}" >/dev/null
-  RESP="$(hapi POST /robots "$(jq -n --arg ns "${APP_PROJECT}" '{
+  RESP="$(hapi POST /robots "$(jq -n --argjson p "${ROBOT_PERMS}" '{
     name:"ci-pipeline", description:"Used by the CI/CD pipeline to push and pull images",
-    duration:30, level:"project", disable:false,
-    permissions:[{kind:"project", namespace:$ns, access:[
-      {resource:"repository", action:"push"}, {resource:"repository", action:"pull"},
-      {resource:"artifact", action:"read"},   {resource:"scan", action:"create"} ]}] }')")"
+    duration:30, level:"project", disable:false, permissions:$p }')")"
   ROBOT_NAME="$(echo "${RESP}" | jq -r '.name')"
   ROBOT_SECRET="$(echo "${RESP}" | jq -r '.secret')"
   [[ "${ROBOT_NAME}" == "${ROBOT_FULL}" ]] || die "robot creation failed: ${RESP}"

@@ -1,0 +1,11 @@
+# Own namespace for the CloudLab app, so nothing else in the cluster is touched.
+# Pod Security Admission "restricted" rejects any pod that could run as root,
+# escalate privileges or keep Linux capabilities.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cloudlab
+  labels:
+    app.kubernetes.io/part-of: cloudlab-harbor
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

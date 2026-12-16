@@ -1,0 +1,71 @@
+# The sample web app, pulled from the Harbor registry and run as 3 replicas.
+# Kubernetes keeps 3 healthy copies running at all times (self-healing),
+# replaces them one at a time on an update (rolling update, no downtime) and
+# can roll back to an earlier version.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudlab-webapp
+  namespace: cloudlab
+  labels:
+    app.kubernetes.io/name: cloudlab-webapp
+    app.kubernetes.io/part-of: cloudlab-harbor
+  annotations:
+    kubernetes.io/change-cause: "initial deploy of v1.1.0 from Harbor"
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudlab-webapp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0   # never go below 3 ready pods during an update
+      maxSurge: 1         # start one new pod at a time
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cloudlab-webapp
+        app.kubernetes.io/part-of: cloudlab-harbor
+    spec:
+      # login for Harbor: a pull-only robot account (created by 09-kubernetes-setup.sh)
+      imagePullSecrets:
+        - name: harbor-pull
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 10   # the app exits cleanly on SIGTERM
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001          # the unprivileged "appuser" from the Dockerfile
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: webapp
+          image: host.docker.internal:9443/cloudlab-apps/cloudlab-webapp:v1.1.0
+          imagePullPolicy: Always   # every new pod asks Harbor, so Harbor's policies always apply
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:           # only send traffic to pods that answer /health
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          livenessProbe:            # restart a pod that stops answering
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
