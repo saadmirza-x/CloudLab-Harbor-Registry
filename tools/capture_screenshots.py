@@ -5,6 +5,7 @@ Run on Windows from the project folder, while Harbor and the demo app run:
 
     .venv\\Scripts\\python tools\\capture_screenshots.py
     .venv\\Scripts\\python tools\\capture_screenshots.py --diagrams-only
+    .venv\\Scripts\\python tools\\capture_screenshots.py --k8s-only   (after scripts 09-11)
 
 Requirements: Microsoft Edge + `pip install playwright` (uses the installed
 Edge, so no extra browser download). The admin password is read from the
@@ -13,6 +14,7 @@ git-ignored CREDENTIALS.local.txt written by scripts/03-install-harbor.sh.
 import base64
 import html
 import json
+import os
 import re
 import ssl
 import sys
@@ -27,6 +29,7 @@ SHOTS = ROOT / "docs" / "screenshots"
 EVIDENCE = ROOT / "docs" / "evidence"
 HARBOR = "https://localhost:9443"
 APP = "http://localhost:9090"
+K8S_APP = "http://localhost:9091"
 VIEWPORT = {"width": 1440, "height": 900}
 
 
@@ -110,6 +113,23 @@ def demo_chunks(text):
         yield n + 1, "\n".join(lines[s:e]).strip("\n")
 
 
+def k8s_demo_chunks(text):
+    """Split the Kubernetes demo log into one chunk per '==> [n/6]' banner."""
+    lines = text.splitlines()
+    starts = [i for i, l in enumerate(lines) if re.search(r"==> \[\d/6\]", l)]
+    for n, s in enumerate(starts):
+        e = starts[n + 1] if n + 1 < len(starts) else len(lines)
+        yield n + 1, "\n".join(lines[s:e]).strip("\n")
+
+
+# evidence log -> (image name, command shown in the title bar)
+EXTRA_LOGS = [
+    ("09-kubernetes-setup", "term-09-kubernetes-setup", "root@wsl: bash scripts/09-kubernetes-setup.sh"),
+    ("11-cicd-pipeline-blocked", "term-11-pipeline-blocked", "root@wsl: bash scripts/11-cicd-pipeline.sh 1.2.0 --unsafe"),
+    ("11-cicd-pipeline-deployed", "term-11-pipeline-deployed", "root@wsl: bash scripts/11-cicd-pipeline.sh 1.2.0"),
+]
+
+
 def shoot_terminals(browser):
     page = browser.new_page(viewport={"width": 1230, "height": 400})
     jobs = []
@@ -121,6 +141,14 @@ def shoot_terminals(browser):
     if demo.exists():
         for n, chunk in demo_chunks(demo.read_text(encoding="utf-8")):
             jobs.append((f"term-05-demo-step{n:02d}", "root@wsl: bash scripts/05-demo.sh", chunk))
+    for log_name, fname, title in EXTRA_LOGS:
+        f = EVIDENCE / f"{log_name}.log"
+        if f.exists():
+            jobs.append((fname, title, f.read_text(encoding="utf-8")))
+    k8s = EVIDENCE / "10-kubernetes-demo.log"
+    if k8s.exists():
+        for n, chunk in k8s_demo_chunks(k8s.read_text(encoding="utf-8")):
+            jobs.append((f"term-10-k8s-demo-step{n:02d}", "root@wsl: bash scripts/10-kubernetes-demo.sh", chunk))
     for fname, title, text in jobs:
         page.set_content(terminal_page(title, text))
         page.locator(".term").screenshot(path=str(SHOTS / f"{fname}.png"))
@@ -138,6 +166,80 @@ def render_diagrams(browser):
     page.close()
 
 
+def k8s_pages(pw):
+    """Harbor pages that show the CI/CD builds and the Kubernetes pulls."""
+    pid = {p["name"]: p["project_id"] for p in api("/projects?page_size=50", pw)}
+    app = f"/harbor/projects/{pid['cloudlab-apps']}"
+    return [
+        ("24-ci-builds-in-harbor", f"{app}/repositories/cloudlab-webapp/artifacts-tab"),
+        ("25-robot-accounts-ci-k8s", f"{app}/robot-account"),
+        ("26-project-logs-k8s-pulls", f"{app}/logs"),
+    ]
+
+
+def latest_github_run():
+    """URL of a GitHub Actions run: GITHUB_RUN_URL if set, else the newest run
+    (public API), else the repository's Actions page."""
+    if os.environ.get("GITHUB_RUN_URL"):
+        return os.environ["GITHUB_RUN_URL"]
+    repo = "saadmirza-x/CloudLab-Harbor-Registry"
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/runs?per_page=1",
+                                     headers={"User-Agent": "cloudlab-screenshots"})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            runs = json.load(resp)["workflow_runs"]
+        if runs:
+            return runs[0]["html_url"]
+    except OSError:
+        pass   # e.g. API rate limit
+    return f"https://github.com/{repo}/actions"
+
+
+def login(ctx, pw, shot_login=True):
+    page = ctx.new_page()
+    page.goto(f"{HARBOR}/account/sign-in", wait_until="networkidle")
+    time.sleep(1.5)
+    if shot_login:
+        page.screenshot(path=str(SHOTS / "01-login.png"))
+    page.fill("#login_username", "admin")
+    page.fill("#login_password", pw)
+    page.click("#log_in")
+    page.wait_for_url("**/harbor/**", timeout=30000)
+    print("  logged in to Harbor")
+    page.goto(HARBOR + "/harbor/projects", wait_until="networkidle")
+    time.sleep(2)
+    banner_close = page.locator(".alert-app-level button.close, .alert-app-level .alert-close").first
+    if banner_close.count():
+        banner_close.click()       # dismiss the "default scanner installed" notice
+        time.sleep(0.5)
+    return page
+
+
+def shoot_k8s(browser, pw):
+    """Part 2 - run after 09/10/11: Kubernetes, CI/CD and GitHub Actions figures."""
+    ctx = browser.new_context(viewport=VIEWPORT, ignore_https_errors=True, color_scheme="light")
+    ctx.add_init_script("try { localStorage.setItem('styleModeLocal', 'LIGHT'); } catch (e) {}")
+    page = login(ctx, pw, shot_login=False)
+    for name, path in k8s_pages(pw):
+        page.goto(HARBOR + path, wait_until="networkidle")
+        time.sleep(2.5)
+        page.screenshot(path=str(SHOTS / f"{name}.png"))
+        print("  saved", name)
+    page.goto(K8S_APP, wait_until="networkidle")
+    time.sleep(1)
+    page.screenshot(path=str(SHOTS / "27-k8s-app-running.png"))
+    print("  saved 27-k8s-app-running")
+    run_url = latest_github_run()
+    if run_url:
+        gh = browser.new_page(viewport={"width": 1440, "height": 1000})
+        gh.goto(run_url, wait_until="networkidle")
+        time.sleep(2)
+        gh.screenshot(path=str(SHOTS / "28-github-actions-run.png"))
+        print("  saved 28-github-actions-run", run_url)
+        gh.close()
+    ctx.close()
+
+
 # ---------------------------------------------------------------- main
 def main():
     SHOTS.mkdir(parents=True, exist_ok=True)
@@ -148,29 +250,21 @@ def main():
             browser.close()
         return
     pw = admin_password()
+    if "--k8s-only" in sys.argv:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(channel="msedge", headless=True)
+            shoot_k8s(browser, pw)
+            shoot_terminals(browser)
+            render_diagrams(browser)
+            browser.close()
+        return
     pages = harbor_pages(pw)
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge", headless=True)
         ctx = browser.new_context(viewport=VIEWPORT, ignore_https_errors=True, color_scheme="light")
         # Harbor remembers its theme in localStorage; light reads better in print
         ctx.add_init_script("try { localStorage.setItem('styleModeLocal', 'LIGHT'); } catch (e) {}")
-        page = ctx.new_page()
-
-        page.goto(f"{HARBOR}/account/sign-in", wait_until="networkidle")
-        time.sleep(1.5)
-        page.screenshot(path=str(SHOTS / "01-login.png"))
-        page.fill("#login_username", "admin")
-        page.fill("#login_password", pw)
-        page.click("#log_in")
-        page.wait_for_url("**/harbor/**", timeout=30000)
-        print("  logged in to Harbor")
-
-        page.goto(HARBOR + "/harbor/projects", wait_until="networkidle")
-        time.sleep(2)
-        banner_close = page.locator(".alert-app-level button.close, .alert-app-level .alert-close").first
-        if banner_close.count():
-            banner_close.click()       # dismiss the "default scanner installed" notice
-            time.sleep(0.5)
+        page = login(ctx, pw)
 
         for name, path in pages:
             page.goto(HARBOR + path, wait_until="networkidle")

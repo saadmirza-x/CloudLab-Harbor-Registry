@@ -25,7 +25,7 @@ K8S_DIR="${REPO_DIR}/k8s"
 # ------------------------------------------------------------ a) kubeconfig
 log "Connecting to Docker Desktop's Kubernetes (context '${KUBE_CONTEXT}' only)"
 prepare_kubeconfig
-kc get nodes -o wide | sed 's/^/      /'
+kc get nodes | sed 's/^/      /'
 
 # ------------------------------------------------- b) certificate name check
 log "Making sure Harbor's certificate is valid for ${K8S_REGISTRY%%:*}"

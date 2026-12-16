@@ -36,7 +36,7 @@ jobs:
     name: Unit tests and script lint
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Unit tests (Python standard library only)
         run: python3 -m unittest discover -s sample-app -v
@@ -51,7 +51,7 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Build the container image
         run: |
