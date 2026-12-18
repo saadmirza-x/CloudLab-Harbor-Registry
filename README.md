@@ -189,6 +189,12 @@ Logs: [`docs/evidence/`](docs/evidence/) (`09-…`, `10-…`, `11-…`).
   if it is not listening yet. Docker does not retry them. `08-manage.sh start` starts them
   again, then recreates any app pods on Kubernetes that could not download their image while
   Harbor was down (Kubernetes would otherwise wait up to 5 minutes before trying again).
+* **The first scan after Harbor has been idle for about a day takes minutes** — Trivy first
+  downloads its updated vulnerability database (4.5 minutes once on this network). The demo and
+  pipeline scripts wait up to 10 minutes and say so; a practice run before a presentation avoids it.
+* **CI stopped a build that had passed before** — new High vulnerabilities (busybox, sqlite-libs)
+  were published after the `python:3.13-alpine` base image was built. The Dockerfile now runs
+  `apk upgrade` first, which installs the fixes; scans are back to 0 (hardened) and 8 (unhardened).
 * **WSL shell has no internet but Docker does** — download the installer from Windows
   (`01-download-installer.ps1`); image pulls go through Docker Desktop and work normally.
 * **BuildKit cannot reach Docker Hub on this network** — `05-demo.sh` pre-pulls the base

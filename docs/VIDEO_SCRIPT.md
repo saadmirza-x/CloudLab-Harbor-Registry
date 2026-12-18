@@ -22,14 +22,20 @@ Each section lists **what to show**, the **exact command or click**, and **what 
    cd /mnt/c/Users/<your-windows-user>/Documents/.../CloudLab_Harbor_Project
    ```
 
-4. Make sure Harbor is running and healthy, then clear the old demo data so the demo starts clean
-   (the reset also removes the app from Kubernetes; it comes back in shot 4):
+4. Make sure Harbor is running and healthy, do one practice run of the demo, then clear the demo
+   data so the recorded demo starts clean (the reset also removes the app from Kubernetes; it comes
+   back in shot 4):
 
    ```bash
    bash scripts/08-manage.sh start
    bash scripts/06-health-check.sh
+   bash scripts/05-demo.sh
    bash scripts/07-reset-demo.sh
    ```
+
+   The practice run matters: if Harbor has not scanned anything for about a day, its first scan
+   downloads Trivy's updated vulnerability database, which can take a few minutes. After the practice
+   run, scans in the video take seconds.
 
 5. Open the browser at **https://localhost:9443**. The certificate warning is expected (we made our own
    certificate authority): click **Advanced → Continue to localhost**. Sign in once as `admin`
@@ -41,7 +47,7 @@ Each section lists **what to show**, the **exact command or click**, and **what 
 8. Recorder: **Snipping Tool → Record** (Win + Shift + R, choose the whole screen, turn the microphone on)
    or **OBS Studio** (Display Capture + Mic). Do a 10-second test recording and check the sound.
 
-> Measured run times: Harbor demo about 65–85 s without pauses (with `DEMO_PAUSE=1` it waits for
+> Measured run times: Harbor demo about 60–90 s without pauses (with `DEMO_PAUSE=1` it waits for
 > **Enter** before every step), reset about 2 s, Kubernetes setup 10–25 s, Kubernetes demo about 60 s,
 > pipeline about 7 s (stopped run) and 27 s (deployed run).
 
@@ -188,6 +194,8 @@ bash scripts/11-cicd-pipeline.sh 1.2.0
 |---------|-----|
 | Step 2 says the tag is immutable / already exists | You skipped the reset — stop (Ctrl+C), run `bash scripts/07-reset-demo.sh`, start the demo again |
 | `connection refused` on port 9443 | Docker Desktop is not running or Harbor is stopped — `bash scripts/08-manage.sh start` |
+| Only `cloudlab-harbor-log` runs after restarting the PC | Normal after a restart — `bash scripts/08-manage.sh start` starts the rest and the Kubernetes app |
+| "still scanning" for minutes | Trivy is downloading its updated database — wait (the script waits up to 10 minutes); the practice run avoids this |
 | Browser shows "Your connection isn't private" | Expected with our own CA — *Advanced → Continue to localhost* |
 | Proxy-cache or replication step is slow | It downloads from Docker Hub; wait — the script polls until it finishes |
 | Port 9090 already in use | `docker rm -f cloudlab-demo-webapp` and run step 7 again (or re-run the demo) |

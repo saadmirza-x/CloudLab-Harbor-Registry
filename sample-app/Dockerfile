@@ -2,6 +2,12 @@
 # Small official base image + standard-library-only Python app + non-root user.
 FROM python:3.13-alpine
 
+# Install the Alpine security fixes published after the base image was built
+# (in December 2026 the CI security gate stopped a build for two such High
+# findings, in busybox and sqlite-libs, that already had fixes). Done first, so
+# Docker reuses this layer for every app version instead of downloading again.
+RUN apk upgrade --no-cache
+
 ARG APP_VERSION=1.1.0
 # HARDEN=true removes pip (Python's package installer) and the libraries it
 # bundles. The app only uses the Python standard library, so pip is not needed
@@ -21,11 +27,7 @@ ENV APP_VERSION=${APP_VERSION} \
 WORKDIR /app
 COPY app.py .
 
-# "apk upgrade" installs the Alpine security fixes published after the base
-# image was built (in December 2026 the CI security gate stopped a build for two
-# such High findings, in busybox and sqlite-libs, that already had fixes).
-RUN apk upgrade --no-cache \
- && if [ "${HARDEN}" = "true" ]; then \
+RUN if [ "${HARDEN}" = "true" ]; then \
       rm -rf /usr/local/lib/python3.*/site-packages/pip \
              /usr/local/lib/python3.*/site-packages/pip-*.dist-info \
              /usr/local/lib/python3.*/ensurepip \

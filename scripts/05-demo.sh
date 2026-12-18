@@ -43,11 +43,15 @@ login_as() {  # login_as user password
 }
 
 wait_for_scan() {  # wait_for_scan repo-name reference
-  local status=""
-  for _ in $(seq 1 60); do
+  # A scan normally takes seconds. When Trivy's vulnerability database is out of
+  # date (Harbor idle for about a day), the next scan first downloads a new one,
+  # which took 4.5 minutes on this network - so wait up to 10 minutes.
+  local status="" i
+  for i in $(seq 1 200); do
     status="$(hapi GET "/projects/${PROJECT}/repositories/$1/artifacts/$2?with_scan_overview=true" \
       | jq -r '(.scan_overview // {} | to_entries[0].value.scan_status) // "Pending"')"
     [[ "${status}" == "Success" || "${status}" == "Error" ]] && break
+    (( i == 10 )) && echo "  still scanning - Trivy is probably downloading its updated vulnerability database (can take a few minutes)"
     sleep 3
   done
   echo "  scan status: ${status}"
@@ -80,7 +84,7 @@ wait_for_scan cloudlab-webapp v1.0.0
 scan_summary cloudlab-webapp v1.0.0
 echo "  details:"
 hapi GET "/projects/${PROJECT}/repositories/cloudlab-webapp/artifacts/v1.0.0/additions/vulnerabilities" \
-  | jq -r 'to_entries[0].value.vulnerabilities[] | "    \(.severity)\t\(.package) \(.version) -> fixed in \(.fix_version)  (\(.id))"'
+  | jq -r '(to_entries[0].value.vulnerabilities // [])[] | "    \(.severity)\t\(.package) \(.version) -> fixed in \(.fix_version)  (\(.id))"'
 
 # ---------------------------------------------------------------------------
 step "CI pipeline (robot account) pushes the hardened v1.1.0"

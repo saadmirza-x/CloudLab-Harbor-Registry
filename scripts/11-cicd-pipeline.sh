@@ -95,10 +95,13 @@ passed "pushed ${APP_IMAGE_REPO}:${TAG} (${DIGEST:0:19}...)"
 # ------------------------------------------------------- 4 security gate
 stage "security-gate" "wait for Harbor's Trivy scan, block Critical/High"
 SCAN_STATUS=""
-for _ in $(seq 1 90); do
+# usually seconds; up to 10 minutes when Trivy first downloads an updated database
+for i in $(seq 1 300); do
   SCAN="$(rapi "${ARTIFACT_API}/${DIGEST}?with_scan_overview=true")"
   SCAN_STATUS="$(echo "${SCAN}" | jq -r '(.scan_overview // {} | to_entries[0].value.scan_status) // "Pending"')"
-  [[ "${SCAN_STATUS}" == "Success" || "${SCAN_STATUS}" == "Error" ]] && break; sleep 2
+  [[ "${SCAN_STATUS}" == "Success" || "${SCAN_STATUS}" == "Error" ]] && break
+  (( i == 15 )) && echo "      still scanning - Trivy is probably downloading its updated vulnerability database"
+  sleep 2
 done
 [[ "${SCAN_STATUS}" == "Success" ]] || fail "scan did not finish (status ${SCAN_STATUS}) - not deploying"
 echo "${SCAN}" | jq -r '(.scan_overview | to_entries[0].value.summary) as $s |
