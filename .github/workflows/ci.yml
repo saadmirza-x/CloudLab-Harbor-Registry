@@ -76,7 +76,9 @@ jobs:
             --severity CRITICAL,HIGH --exit-code 1 "${IMAGE}"
 
       - name: Create a Kubernetes test cluster (kind)
-        uses: helm/kind-action@v1
+        # pinned release: retries failed downloads and checks their checksums
+        # (the floating "v1" tag still points to an older version without them)
+        uses: helm/kind-action@v1.15.2
         with:
           cluster_name: cloudlab-ci
 
