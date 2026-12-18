@@ -30,14 +30,36 @@ case "${1:-status}" in
     compose stop
     ;;
   start)
+    # Also the command to use after Docker Desktop (or the PC) restarts: Docker
+    # then starts every container at once, and the ones that send their logs to
+    # cloudlab-harbor-log (syslog, port 1524) stop with "Exited (128)" if it is
+    # not listening yet. Docker does not retry them; "compose up" does.
     log "Starting Harbor"
     compose up -d
     docker start cloudlab-demo-webapp >/dev/null 2>&1 || true
+    healthy=""
     for _ in $(seq 1 40); do
-      [[ "$(curl -sk "${API}/health" | jq -r '.status' 2>/dev/null)" == "healthy" ]] && { ok "Harbor is healthy: ${HARBOR_URL}"; exit 0; }
+      [[ "$(curl -sk "${API}/health" | jq -r '.status' 2>/dev/null)" == "healthy" ]] && { healthy=1; break; }
       sleep 3
     done
-    warn "Harbor is not healthy yet - run: bash $0 status"
+    [[ -n "${healthy}" ]] || { warn "Harbor is not healthy yet - run: bash $0 status"; exit 1; }
+    ok "Harbor is healthy: ${HARBOR_URL}"
+
+    # App pods that tried to download their image while Harbor was down wait up
+    # to 5 minutes before trying again: recreate those so they download it now.
+    if (prepare_kubeconfig) >/dev/null 2>&1 && kc -n "${KUBE_NAMESPACE}" get deployment cloudlab-webapp >/dev/null 2>&1; then
+      mapfile -t STUCK < <(kc -n "${KUBE_NAMESPACE}" get pods -l app.kubernetes.io/name=cloudlab-webapp \
+        -o jsonpath='{range .items[?(@.status.containerStatuses[0].ready==false)]}{.metadata.name}{"\n"}{end}')
+      if (( ${#STUCK[@]} )); then
+        log "Recreating ${#STUCK[@]} Kubernetes pod(s) that could not download the image while Harbor was down"
+        kc -n "${KUBE_NAMESPACE}" delete pod "${STUCK[@]}" --wait=false | sed 's/^/      /'
+      fi
+      if kc -n "${KUBE_NAMESPACE}" rollout status deployment/cloudlab-webapp --timeout=180s >/dev/null; then
+        ok "app on Kubernetes is ready: http://localhost:${K8S_APP_PORT}"
+      else
+        warn "app on Kubernetes is not ready yet - run: bash $0 status"
+      fi
+    fi
     ;;
   logs)
     for f in "${LOG_DIR}"/*.log; do

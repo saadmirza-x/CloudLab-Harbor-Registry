@@ -136,6 +136,8 @@ bash scripts/11-cicd-pipeline.sh 1.2.0              # hardened build: deployed t
 ```
 
 Day-to-day: `bash scripts/08-manage.sh status|stop|start|logs|uninstall`.
+After restarting the PC or Docker Desktop, run `bash scripts/08-manage.sh start` first
+(see the first troubleshooting note).
 
 ---
 
@@ -181,6 +183,12 @@ Logs: [`docs/evidence/`](docs/evidence/) (`09-…`, `10-…`, `11-…`).
 
 ## Troubleshooting notes (found while building this project)
 
+* **After a restart only `cloudlab-harbor-log` is running; the rest show `Exited (128)`** —
+  Docker starts all containers at once, and the nine that send their logs to
+  `cloudlab-harbor-log` (syslog, port 1524) fail with *failed to initialize logging driver*
+  if it is not listening yet. Docker does not retry them. `08-manage.sh start` starts them
+  again, then recreates any app pods on Kubernetes that could not download their image while
+  Harbor was down (Kubernetes would otherwise wait up to 5 minutes before trying again).
 * **WSL shell has no internet but Docker does** — download the installer from Windows
   (`01-download-installer.ps1`); image pulls go through Docker Desktop and work normally.
 * **BuildKit cannot reach Docker Hub on this network** — `05-demo.sh` pre-pulls the base

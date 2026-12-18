@@ -8,6 +8,8 @@ log "Containers in compose project '${COMPOSE_PROJECT_NAME}'"
 docker compose -p "${COMPOSE_PROJECT_NAME}" ps --format 'table {{.Name}}\t{{.Image}}\t{{.Status}}'
 
 log "Harbor component health (GET /api/v2.0/health)"
+curl -skf --max-time 10 -o /dev/null "${API}/health" \
+  || die "Harbor is not answering on ${HARBOR_URL} - start it with: bash $(dirname "$0")/08-manage.sh start"
 curl -sk "${API}/health" | jq -r '.status as $s | "  overall: \($s)", (.components[] | "  \(.name): \(.status)")'
 
 log "System info (GET /api/v2.0/systeminfo)"
