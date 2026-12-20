@@ -1,4 +1,4 @@
-# CloudLab Harbor — a secure private container registry
+# Harbor Project — a secure private container registry
 
 [![CI](https://github.com/saadmirza-x/CloudLab-Harbor-Registry/actions/workflows/ci.yml/badge.svg)](https://github.com/saadmirza-x/CloudLab-Harbor-Registry/actions/workflows/ci.yml)
 

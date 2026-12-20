@@ -1,4 +1,4 @@
-# Video Recording Script — CloudLab Harbor (target length: about 7.5 minutes)
+# Video Recording Script — Harbor Project (target length: about 7.5 minutes)
 
 This is a shot-by-shot plan for the 5–8 minute video of the running project.
 Each section lists **what to show**, the **exact command or click**, and **what to say**
@@ -72,7 +72,7 @@ Each section lists **what to show**, the **exact command or click**, and **what 
 ### Shot 1 — Introduction (0:00 – 0:30)
 **Show:** the report's title page (or the GitHub repository).
 
-> "Assalam-o-Alaikum / Hello. This is my CE408L Cloud Computing Lab project: CloudLab Harbor.
+> "Assalam-o-Alaikum / Hello. This is my CE408L Cloud Computing Lab project: the Harbor Project.
 > Harbor is an open-source container registry from the Cloud Native Computing Foundation — the place
 > where container images are stored and downloaded from. I installed Harbor 2.15.5, configured it as
 > code, built a secure image-delivery workflow, and then ran the app on Kubernetes with a CI/CD
