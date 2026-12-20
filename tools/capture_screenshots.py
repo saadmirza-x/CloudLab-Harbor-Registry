@@ -184,7 +184,7 @@ def latest_github_run():
     (public API), else the repository's Actions page."""
     if os.environ.get("GITHUB_RUN_URL"):
         return os.environ["GITHUB_RUN_URL"]
-    repo = "saadmirza-x/CloudLab-Harbor-Registry"
+    repo = "saadmirza-x/Harbor-Project"
     try:
         req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/runs?per_page=1",
                                      headers={"User-Agent": "cloudlab-screenshots"})

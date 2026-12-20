@@ -1,10 +1,10 @@
 # Harbor Project — a secure private container registry
 
-[![CI](https://github.com/saadmirza-x/CloudLab-Harbor-Registry/actions/workflows/ci.yml/badge.svg)](https://github.com/saadmirza-x/CloudLab-Harbor-Registry/actions/workflows/ci.yml)
+[![CI](https://github.com/saadmirza-x/Harbor-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/saadmirza-x/Harbor-Project/actions/workflows/ci.yml)
 
 **Course:** CE408L Cloud Computing Lab — semester project
 **Software:** [Harbor](https://github.com/goharbor/harbor) v2.15.5 (CNCF graduated project, Apache 2.0)
-**Repository:** https://github.com/saadmirza-x/CloudLab-Harbor-Registry
+**Repository:** https://github.com/saadmirza-x/Harbor-Project
 
 ### Project documents
 

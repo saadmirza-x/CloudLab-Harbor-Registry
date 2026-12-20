@@ -41,7 +41,7 @@ Each section lists **what to show**, the **exact command or click**, and **what 
    certificate authority): click **Advanced → Continue to localhost**. Sign in once as `admin`
    (password in `CREDENTIALS.local.txt`) so the login is remembered, then sign out again.
 6. In other browser tabs, open the repository's **Actions** page
-   (https://github.com/saadmirza-x/CloudLab-Harbor-Registry/actions) and
+   (https://github.com/saadmirza-x/Harbor-Project/actions) and
    `docs/diagrams/cicd-kubernetes.png`. Open `docs/diagrams/architecture.png` in an image viewer.
 7. Make the terminal font large (Ctrl + mouse wheel) and close notifications / other windows.
 8. Recorder: **Snipping Tool → Record** (Win + Shift + R, choose the whole screen, turn the microphone on)
